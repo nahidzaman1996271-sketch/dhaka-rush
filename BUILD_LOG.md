@@ -19,4 +19,14 @@
 - Looked at Humanoit for realistic people. Its human models have terms that don't fit a public repo, so nothing from it is used.
 - Replaced the simple people with realistic ones from Microsoft Rocketbox (MIT): 8 people, 7 recorded movements for men and for women. We gave them South Asian skin tones, dyed clothes and lungis. Falling and getting up are not in that library, so those are made in code.
 - The first version ran at 22 frames a second on the Intel chip at the top level. With lighter versions for people further away it runs at 44, 46 and 59 (levels 3, 2, 1), and 60 on the GTX 1650.
-- Not done: nobody has played it with a real controller or judged the feel yet.
+- Rebuilt the surroundings: krishnachura, mango and coconut trees, power poles with wires, open shops with goods, rooms behind the windows, painted kerbs and ponds. The van got spokes, chain, springs, planks and rope.
+- The small map is round now and turns with the van.
+- Added fuchka and jhalmuri sellers with customers. A player said the carts felt like solid blocks, so now they fly, spill their food and knock the seller over.
+- Added day and night, with a headlight, street lamps and lit shops.
+- Each wheel now climbs the kerb by itself. The van tilts, the crates jump and it costs a little speed.
+- Added free drive (no timer) and traffic: 24 cycle rickshaws, 12 CNGs, 5 buses and police who let one road go at a time. A hard hit tips a rickshaw over and its riders fall off, then get up.
+- Traffic problems found by tests: vehicles stacked up behind a parked van, and two could block each other on a crossing. They now drive round, and squeeze past after a wait. The robot driver had to learn to keep left and overtake.
+- People were black shapes at night, so they now get a little lamp light.
+- Speed at 1360x765 with traffic: on the Intel chip 28, 30 and 39 frames a second by day (levels 3, 2, 1) and 31 at the top level by night. On the GTX 1650 about 60 on all levels. Traffic and the new street cost the Intel chip about 16 frames at the top level.
+- 46 checks pass, 20 of them robot runs in 20 cities.
+- Not done: nobody has played it with a real controller or judged the feel of the driving yet.

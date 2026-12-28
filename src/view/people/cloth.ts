@@ -43,7 +43,9 @@ export function clothes(picture: Texture, look: Look) {
     if (look.crowd) s.vertexShader = s.vertexShader
       .replace('#include <beginnormal_vertex>', `${BEND}vec3 objectNormal = vec4(normal, 0.) * body;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = vec4(position, 1.) * body;');
-    s.fragmentShader = `varying vec3 vTint;\n${s.fragmentShader}`.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vTint;');
+    s.fragmentShader = `varying vec3 vTint;\n${s.fragmentShader}`.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vTint;')
+      // After dark, shops and lamps light people a little, or they would be black shapes.
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (diffuseColor.rgb + .025) * vec3(1.05, .85, .62) * fogColor.r * .3;');
   };
   return m;
 }
