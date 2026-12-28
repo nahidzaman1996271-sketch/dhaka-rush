@@ -118,6 +118,15 @@ export class Hud {
     c.strokeText('N', px, py); c.fillText('N', px, py);
   }
 
+  /** What the driver says, for players who can't hear it or don't know Bangla. */
+  caption(text: string, seconds: number) {
+    $('caption').textContent = text;
+    $('caption').classList.toggle('on', seconds > 0);
+    clearTimeout(this.captionTimer);
+    this.captionTimer = window.setTimeout(() => $('caption').classList.remove('on'), seconds * 1000);
+  }
+  private captionTimer = 0;
+
   note(text: string, seconds = 1.8) {
     $('note').textContent = text;
     $('note').classList.add('on');

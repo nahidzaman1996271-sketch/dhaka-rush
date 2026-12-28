@@ -114,3 +114,9 @@ body[data-free] #finish { display: block; }
 #parts button[aria-disabled=true] { background: none; box-shadow: inset 0 0 0 2px #fff7e680; cursor: default; }
 @media (max-height: 800px) { #parts li { padding: 7px 0; gap: 5px; } #parts button { min-height: 38px; } .card.garage { padding-top: 14px; padding-bottom: 14px; gap: 6px; } .card.garage h1 { font-size: 46px; } }
 @media (max-width: 900px) { [data-screen=garage] .garage { top: 34%; padding-top: 20px; justify-content: flex-start; } }
+
+/* The driver's own words, low in the picture and out of the way of the road ahead. */
+#caption { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(520px, 90%); padding: 8px 18px; font-size: 20px; font-weight: 600; line-height: 1.35; text-align: center; background: #0c4a40d9; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#caption.on { opacity: 1; }
+[data-screen=over] #caption, [data-screen=pause] #caption, [data-screen=title] #caption, [data-screen=garage] #caption, body[data-talk] #caption { opacity: 0; }
+@media (max-width: 700px) { #caption { bottom: 172px; font-size: 17px; } }

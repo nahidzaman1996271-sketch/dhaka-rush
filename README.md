@@ -6,7 +6,7 @@ After each delivery the customer offers you the next load, and you bargain over 
 
 The roads have cycle rickshaws with passengers, CNGs, buses and traffic police at the busy crossings. Everyone keeps left. Fuchka and jhalmuri sellers work on the footpaths, and their carts fly if you hit them. Day turns into night while you play. **Free drive** has no timer: go wherever you like and deliver only if you want to.
 
-Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. Voices come next (see [PLAN.md](PLAN.md)).
+Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. Voices for the street and the customers come next (see [PLAN.md](PLAN.md)).
 
 ## Play it on your computer
 

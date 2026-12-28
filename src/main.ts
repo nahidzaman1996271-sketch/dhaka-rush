@@ -14,6 +14,7 @@ import { ADVICE, FLASHES, PAPER, writtenPaper } from './news/lines';
 import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
 import { GaragePanel, loadGarage, saveGarage } from './ui/garagePanel';
+import { SHOUTS, type Moment } from './audio/voices';
 import { TalkPanel } from './ui/talkPanel';
 import { Birds } from './view/birds';
 import { ChaseCamera } from './view/chase';
@@ -115,7 +116,7 @@ class Game {
     const language = document.getElementById('set-language') as HTMLSelectElement;
     language.onchange = () => this.setLanguage(language.value as Language);
     document.getElementById('resume')!.onclick = () => this.pause(false);
-    for (const name of ['sound', 'music', 'calm'] as const) {
+    for (const name of ['sound', 'music', 'voices', 'calm'] as const) {
       const box = document.getElementById(`set-${name}`) as HTMLInputElement;
       box.onchange = () => { this.settings[name] = box.checked; saveSettings(this.settings); this.applySettings(); };
     }
@@ -172,11 +173,11 @@ class Game {
   }
 
   private applySettings() {
-    const { sound, music, calm, sky } = this.settings;
-    for (const name of ['sound', 'music', 'calm'] as const) (document.getElementById(`set-${name}`) as HTMLInputElement).checked = this.settings[name];
+    const { sound, music, voices, calm, sky } = this.settings;
+    for (const name of ['sound', 'music', 'voices', 'calm'] as const) (document.getElementById(`set-${name}`) as HTMLInputElement).checked = this.settings[name];
     (document.getElementById('set-sky') as HTMLSelectElement).value = sky;
     (document.getElementById('set-language') as HTMLSelectElement).value = this.settings.language;
-    this.sound.set(sound, music);
+    this.sound.set(sound, music, voices);
     this.stage.calm = this.chase.calm = calm;
   }
 
@@ -214,6 +215,8 @@ class Game {
     this.state = 'play';
     this.hud.screen('play');
     this.hud.note(free ? 'Drive wherever you like' : 'Take the crates to the yellow light');
+    this.sound.freshVoice();
+    this.say('start');
   }
 
   private press(code: string) {
@@ -266,6 +269,10 @@ class Game {
     else this.chase.update(van, x, z, heading, this.city.solids, this.time, dt, this.state === 'play' && !!this.run.talk);
     this.sound.update(van, this.run.talk ? 0 : controls.drive, controls.horn, this.state === 'play', !this.run.talk && this.run.timeLeft < 10, dt);
     this.hud.update(this.run, dt);
+    if (playing && this.state === 'play' && !this.run.talk) {
+      if (controls.horn) this.say('horn');
+      if (this.run.timeLeft < 10 && !this.run.free) this.say('hurry');
+    }
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
     if (this.photoDue && this.time > this.photoDue.at) { this.photoRank = this.photoDue.rank; this.photoDue = null; this.stage.photo(this.photo); }
     requestAnimationFrame(next => this.frame(next));
@@ -296,6 +303,12 @@ class Game {
     this.flash = answer.line ? { event: answer.event, line: answer.line } : null;
   }
 
+  /** The driver shouts something, if the moment is right. */
+  private say(moment: Moment) {
+    const seconds = this.sound.say(moment);
+    if (seconds) this.hud.caption(SHOUTS[moment][this.settings.language], seconds);
+  }
+
   private keepPhoto(rank: number, after = 0.35) { if (rank > this.photoRank && rank > (this.photoDue?.rank ?? 0)) this.photoDue = { at: this.time + after, rank }; }
 
   private react(e: GameEvent) {
@@ -314,6 +327,7 @@ class Game {
       const { language } = this.settings, lines = FLASHES[language][e.event], line = this.flash?.event === e.event ? this.flash.line : lines[Math.floor(Math.random() * lines.length)];
       this.flash = null;
       this.sound.news();
+      if (e.event === 'rain') this.say('rain');
       this.hud.news(PAPER[language].name, line, ADVICE[language][e.event]);
     }
     if (e.type === 'gift') {
@@ -333,13 +347,14 @@ class Game {
     }
     if (e.type === 'hit') this.sound.hit(e.force);
     if (e.type === 'smash') this.sound.smash();
-    if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); }
+    if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); if (e.force > 5) this.say('kerb'); }
     if (e.type === 'honk') this.sound.honk(e.kind, e.far);
     if (e.type === 'tipped') { this.sound.smash(); this.sound.hit(e.force); }
     if (e.type === 'crateLost') { this.sound.crateLost(); this.hud.note(e.left ? 'A crate fell off!' : 'No crates left. Get to the next stop to load more'); }
-    if (e.type === 'crateLost') this.hud.pop('crates');
+    if (e.type === 'crateLost') { this.hud.pop('crates'); this.say('crateLost'); }
     if (e.type === 'knock') {
       this.sound.knock();
+      this.say('knock');
       this.chase.bump(0.5);
       if (!this.settings.calm) this.frozenUntil = Math.max(this.frozenUntil, performance.now() + 55);
       if (e.fine) this.hud.pop('taka');
@@ -355,6 +370,7 @@ class Game {
     if (e.type === 'delivered') {
       this.sound.delivered(e.crates, e.streak);
       this.vanView.pop();
+      if (e.streak) this.say('perfect');
       this.hud.pop('taka'); this.hud.pop('time');
       const words = e.streak > 1 ? `${e.streak} perfect in a row!` : e.streak ? 'Perfect!' : e.crates ? 'Delivered' : 'Nothing left to deliver';
       this.hud.note(`${words}\n${e.taka ? `+৳${e.taka}   ` : ''}${e.seconds ? `+${e.seconds} s` : ''}`);
@@ -383,6 +399,7 @@ class Game {
     this.state = 'over';
     this.overAt = this.time;
     this.sound.over();
+    this.say('over');
     let best = 0;
     try { best = Number(localStorage.getItem(BEST)) || 0; } catch { /* private window: no saved best */ }
     // Without a clock you can earn as much as you like, so a free drive sets no record.

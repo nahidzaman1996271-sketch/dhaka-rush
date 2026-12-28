@@ -1,8 +1,9 @@
 import { clamp } from '../sim/math';
 import { FEEL, type Van } from '../sim/van';
 import { Music } from './music';
+import { Mouth, SHOUTS, type Moment } from './voices';
 
-/** All sound is made here with the Web Audio API. There are no sound files. */
+/** All sound is made here with the Web Audio API. Only the voices are recordings. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -20,7 +21,11 @@ export class Sound {
   private bandStep = 0;
   private bandNext = 0;
   private noise!: AudioBuffer;
-  private on = { sound: true, music: true };
+  private on = { sound: true, music: true, voices: true };
+  private voiceBus!: GainNode;
+  private lines = new Map<number, AudioBuffer>();
+  private mouth = new Mouth();
+  private voice: AudioBufferSourceNode | null = null;
   /** Reads the finished mix. Used by checks, never by the game. */
   meter!: AnalyserNode;
 
@@ -38,7 +43,11 @@ export class Sound {
     this.musicBus.gain.value = this.on.music ? 0.3 : 0;
     this.meter = ctx.createAnalyser();
     this.master.gain.value = this.on.sound ? 1 : 0;
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.gain.value = 0.95;
+    this.voiceBus.connect(this.master);
     this.out.connect(this.master); this.musicBus.connect(this.master);
+    for (const { file } of Object.values(SHOUTS)) void this.load(file);
     // Three quarters leaves room, so the loudest moment stays under the usual limit for games (-1 dB).
     const room = ctx.createGain();
     room.gain.value = 0.75;
@@ -174,19 +183,56 @@ export class Sound {
   }
 
   /** Somebody talking: a short mumble for every few letters, as in old adventure games. */
-  talk(pitch: number, letters: number) { for (let n = 0; n < clamp(Math.round(letters / 7), 3, 13); n++) { const f = pitch * (0.88 + Math.random() * 0.34); this.note(f, n * 0.085 + Math.random() * 0.02, 0.09, 0.13, 'triangle', f * (0.85 + Math.random() * 0.3)); this.note(f * 2.6, n * 0.085, 0.05, 0.03, 'sawtooth'); } }
+  talk(pitch: number, letters: number) { if (this.voice) return; for (let n = 0; n < clamp(Math.round(letters / 7), 3, 13); n++) { const f = pitch * (0.88 + Math.random() * 0.34); this.note(f, n * 0.085 + Math.random() * 0.02, 0.09, 0.13, 'triangle', f * (0.85 + Math.random() * 0.3)); this.note(f * 2.6, n * 0.085, 0.05, 0.03, 'sawtooth'); } }
 
   /** Someone shouting "Oi!" as they jump aside. */
   shout() { const f = 210 + Math.random() * 190; this.note(f, 0, 0.09, 0.14, 'sawtooth', f * 1.35); this.note(f * 1.35, 0.08, 0.2, 0.16, 'sawtooth', f * 0.85); }
 
+  /** A line that fails to load is simply never heard. */
+  private async load(file: number) {
+    try {
+      const got = await fetch(`${import.meta.env.BASE_URL}voices/${file}.mp3`);
+      if (got.ok) this.lines.set(file, await this.ctx!.decodeAudioData(await got.arrayBuffer()));
+    } catch { /* the game works without voices */ }
+  }
+
+  /** The driver says something. Tells how long the caption should stay, or 0 if the driver keeps quiet. */
+  say(moment: Moment): number {
+    const { ctx } = this, { file, wait } = SHOUTS[moment], line = this.lines.get(file);
+    if (!ctx || !line || !this.on.sound || !this.on.voices || !this.mouth.may(moment, ctx.currentTime, line.duration)) return 0;
+    this.hush();
+    const src = ctx.createBufferSource(), from = ctx.currentTime + wait, to = from + line.duration, { music, out } = { music: this.musicBus.gain, out: this.out.gain };
+    src.buffer = line;
+    src.connect(this.voiceBus);
+    src.start(from);
+    this.voice = src;
+    // Everything else steps back while the driver speaks.
+    out.setTargetAtTime(0.36, from, 0.06); out.setTargetAtTime(0.55, to, 0.2);
+    if (this.on.music) { music.setTargetAtTime(0.13, from, 0.06); music.setTargetAtTime(0.3, to, 0.3); }
+    src.onended = () => { if (this.voice === src) this.voice = null; };
+    return wait + line.duration + 0.5;
+  }
+
+  /** Stops the driver in the middle of a word and lets the other sounds come back. */
+  hush() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.voice) { this.voice.onended = null; this.voice.stop(); this.voice = null; }
+    for (const [gain, full] of [[this.out.gain, 0.55], [this.musicBus.gain, this.on.music ? 0.3 : 0]] as const) { gain.cancelScheduledValues(now); gain.setTargetAtTime(full, now, 0.1); }
+  }
+
+  /** For a new run. */
+  freshVoice() { this.hush(); this.mouth.reset(); }
+
   /** A soft thump and a surprised "Aah!" */
   knock() { const f = 330 + Math.random() * 150; this.note(95, 0, 0.18, 0.6, 'sine', 42); this.note(f, 0.03, 0.34, 0.17, 'sawtooth', f * 0.55); }
 
-  set(sound: boolean, music: boolean) {
-    this.on = { sound, music };
+  set(sound: boolean, music: boolean, voices: boolean) {
+    this.on = { sound, music, voices };
     if (!this.ctx) return;
     this.master.gain.setTargetAtTime(sound ? 1 : 0, this.ctx.currentTime, 0.02);
     this.musicBus.gain.setTargetAtTime(music ? 0.3 : 0, this.ctx.currentTime, 0.1);
+    if (!voices || !music) this.hush();
   }
 
   pause() { void this.ctx?.suspend(); }
