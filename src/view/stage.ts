@@ -1,6 +1,5 @@
 import { ACESFilmicToneMapping, BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, WebGLRenderer } from 'three';
-import { PHONE } from '../device';
-import { detail, LEVELS, Pace } from './quality';
+import { detail, firstLevel, LEVELS, Pace } from './quality';
 import { Film } from './film';
 import { LOOK } from './look';
 import { AIR, clock, falling, installHaze, noise, SUN, wetness } from './surfaces';
@@ -29,8 +28,8 @@ export class Stage {
   private settled = false;
   private odd = false;
   private last: [x: number, z: number, fast: number, time: number] | null = null;
-  quality = PHONE ? 2 : LEVELS.length - 1;
-  private pace = new Pace(this.quality, LEVELS.length - 1, PHONE);
+  quality = 2;
+  private pace: Pace;
   calm = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -53,6 +52,9 @@ export class Stage {
     // Finding errors in the drawing programs is slow, and only useful while building the game.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.setNight(0);
+    const gl = this.renderer.getContext(), names = gl.getExtension('WEBGL_debug_renderer_info');
+    this.quality = firstLevel(String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+    this.pace = new Pace(this.quality, LEVELS.length - 1);
     // A paused game draws no new frames, so the last one is drawn again at the new size.
     addEventListener('resize', () => { this.resize(); if (this.last) this.render(...this.last); });
     // Some phones turn first and tell the new size a moment later.
