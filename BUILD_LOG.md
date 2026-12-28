@@ -48,3 +48,4 @@
 - 102 checks pass.
 
 - Wrote 41 original Bangla street lines (Claude Code) for the team to record on a phone, in `voices/script.txt`. No lines are taken from films or other games. Nothing is recorded yet.
+- Added 16 more road lines (57 in all). The bus helper's "ওই প্লাস্টিক, বামে চাপ" is Nahid's idea, a common street shout in Dhaka.
