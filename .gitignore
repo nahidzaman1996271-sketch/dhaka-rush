@@ -17,3 +17,4 @@ android/app/build/
 .signing/
 *.jks
 *.apk
+dist-netlify/
