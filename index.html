@@ -12,14 +12,22 @@
   <div class="left"><b id="time">50</b><span id="time-word">seconds</span></div>
   <div class="guide"><svg id="arrow" viewBox="-20 -20 40 40" width="52" height="52"><path d="M0-15 12 10 0 4-12 10Z"/></svg><span id="away"></span></div>
   <div class="right"><b id="taka">৳0</b><span id="speed"></span><span id="streak"></span></div>
-  <div class="load"><div id="crates"><i></i><i></i><i></i></div><span id="cargo"></span></div>
+  <div class="load"><div id="crates"><i></i><i></i><i></i></div><span id="cargo"></span><span id="load"></span></div>
   <canvas id="map"></canvas>
   <p id="note"></p>
 </div>
+<section class="talk" hidden aria-label="Bargaining">
+  <header><div><b id="talk-name"></b><span id="talk-load"></span></div><div class="patience"><span id="talk-patience"></span><i></i><i></i><i></i><i></i></div><div class="offer"><span id="talk-offers"></span><b id="talk-offer"></b></div></header>
+  <p id="talk-you"></p>
+  <p id="talk-line" aria-live="polite"></p>
+  <div id="talk-answers"></div>
+  <form id="talk-form"><input type="text" id="talk-say" maxlength="140" autocomplete="off" aria-label="Say it yourself" ><button id="talk-send"></button></form>
+  <footer><span id="talk-hint"></span><button type="button" id="talk-language" class="plain"></button></footer>
+</section>
 <section class="card title">
   <h1 lang="bn">ঢাকা রাশ</h1>
   <p class="en">Dhaka Rush</p>
-  <p>Deliver the crates before time runs out. Swing the van from side to side and they fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking. Keep left, like the rest of the traffic.</p>
+  <p>Deliver the crates before time runs out, then bargain for the next load. Every customer is different. Swing the van from side to side and crates fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking.</p>
   <div class="row"><button id="start">Start deliveries</button><button id="free" class="quiet">Free drive</button></div>
   <p class="small">Free drive has no timer. Go wherever you like, and deliver only if you want to.</p>
   <dl><div><dt>W A S D</dt><dd>or arrows, to drive</dd></div><div><dt>Space</dt><dd>hand brake, to slide</dd></div><div><dt>H</dt><dd>horn, so people jump aside</dd></div><div><dt>N</dt><dd>day or night</dd></div><div><dt>R</dt><dd>start again</dd></div><div><dt>Esc</dt><dd>pause and settings</dd></div></dl>
@@ -31,6 +39,7 @@
   <label><input type="checkbox" id="set-music"> Music</label>
   <label><input type="checkbox" id="set-calm"> Less shaking and blur</label>
   <label>Sky <select id="set-sky"><option value="changing">Day and night in turn</option><option value="day">Always day</option><option value="night">Always night</option></select></label>
+  <label>Customers speak <select id="set-language"><option value="en">English</option><option value="bn">বাংলা</option></select></label>
   <div class="row"><button id="restart" class="quiet">Start again</button><button id="menu" class="quiet">Main menu</button></div>
 </section>
 <section class="card over">

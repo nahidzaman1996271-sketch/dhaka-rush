@@ -1,3 +1,5 @@
+import { CUSTOMERS, type Customer } from '../talk/customers';
+import { answer, isOver, startTalk, type Move, type Outcome, type Talk } from '../talk/haggle';
 import { newCart, stepCarts, type Cart } from './carts';
 import { crossing, HALF, makeCity, roadAt, type City, type Stop } from './city';
 import { clamp, distance, pick, seeded, type Random } from './math';
@@ -7,10 +9,14 @@ import { knock, makeCrew, makePolice, makeRiders, makeWalkers, stepWalkers, unse
 import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
 
 export const STEP = 1 / 60;
+const PARKED: Controls = { drive: 0, steer: 0, brake: true, horn: false };
 export const STOP_RADIUS = 3.6;
 const STOP_SPEED = 9;
 const START_TIME = 50;
-const TAKA_PER_CRATE = 20;
+/** What the first load pays. After that you bargain. */
+const FIRST_PRICE = 60;
+/** If a customer sends you away, you find another load that pays only this part of a fair price. */
+const PLAIN_LOAD = 0.45;
 const PERFECT_BONUS = 10;
 const MAX_STREAK = 6;
 /** Taka you lose for every person you knock over. */
@@ -20,6 +26,7 @@ const CART_FINE = 30;
 
 /** Things the picture and the sound should react to. The rules never wait for them. */
 export type GameEvent =
+  | { type: 'talk' }
   | { type: 'hit'; force: number }
   | { type: 'smash'; count: number }
   | { type: 'crateLost'; left: number }
@@ -47,6 +54,13 @@ export class Run {
   private readonly roadPeople: Walker[];
   readonly police: Walker[];
   stop: Stop;
+  /** Who waits at the next stop, and what the load on the van pays when all of it arrives. */
+  waiting: Customer;
+  job: { from: Customer | null; price: number } = { from: null, price: FIRST_PRICE };
+  /** The bargain that is going on. The van and the clock stand still until it ends. */
+  talk: Talk | null = null;
+  private fair = 0;
+  private queue: Customer[] = [];
   /** Metres driven. */
   travelled = 0;
   timeLeft = START_TIME;
@@ -71,11 +85,24 @@ export class Run {
     this.roadPeople = [...makeRiders(this.traffic), ...this.police];
     this.walkers = [...makeWalkers(city, seed), ...this.crew, ...this.roadPeople];
     this.stop = this.nextStop();
+    this.waiting = this.nextCustomer();
+  }
+
+  /** What the player says to the customer. */
+  say(move: Move): Outcome | null {
+    if (!this.talk) return null;
+    const { talk } = this, outcome = answer(talk, move);
+    if (isOver(talk)) {
+      this.job = outcome === 'deal' ? { from: talk.customer, price: talk.offer } : { from: null, price: Math.round((this.fair * PLAIN_LOAD) / 5) * 5 };
+      this.talk = null;
+    }
+    return outcome;
   }
 
   step(controls: Controls): GameEvent[] {
     if (this.over) return [];
-    const events: GameEvent[] = [];
+    const events: GameEvent[] = [], waits = !!this.talk;
+    if (waits) controls = PARKED;
     if (stepVan(this.van, controls, this.city.solids, STEP)) {
       this.dropCrate();
       events.push({ type: 'crateLost', left: this.van.crates });
@@ -95,10 +122,11 @@ export class Run {
       events.push({ type: 'knock', count: people.knocked, fine, withCart: thrown > 0 });
     }
     if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
+    if (waits) return events;
     this.elapsed += STEP;
     this.travelled += Math.abs(this.van.forward) * STEP;
     if (!this.free) this.timeLeft = Math.max(0, this.timeLeft - STEP);
-    if (distance(this.van, this.stop) < STOP_RADIUS && speedKmh(this.van) < STOP_SPEED) events.push(this.deliver());
+    if (distance(this.van, this.stop) < STOP_RADIUS && speedKmh(this.van) < STOP_SPEED) events.push(this.deliver(), { type: 'talk' });
     else if (this.timeLeft === 0) {
       this.over = true;
       events.push({ type: 'over' });
@@ -147,11 +175,14 @@ export class Run {
   private deliver(): GameEvent {
     const { crates } = this.van;
     this.streak = crates === CRATES ? this.streak + 1 : 0;
-    const taka = crates * TAKA_PER_CRATE + Math.max(0, Math.min(this.streak, MAX_STREAK) - 1) * PERFECT_BONUS;
+    const taka = Math.round((this.job.price * crates) / CRATES) + Math.max(0, Math.min(this.streak, MAX_STREAK) - 1) * PERFECT_BONUS;
     this.taka += taka;
     this.delivered++;
     this.van.crates = CRATES;
     this.stop = this.nextStop();
+    this.fair = 20 + (Math.abs(this.stop.x - this.van.x) + Math.abs(this.stop.z - this.van.z)) * 0.3;
+    this.talk = startTalk(this.waiting, this.fair);
+    this.waiting = this.nextCustomer();
     const seconds = this.free ? 0 : this.timeFor(this.stop);
     this.timeLeft = Math.min(60, this.timeLeft + seconds);
     return { type: 'delivered', crates, taka, seconds, streak: this.streak };
@@ -166,6 +197,12 @@ export class Run {
   private nextStop(): Stop {
     const far = this.city.stops.filter(s => { const d = distance(s, this.van); return d > 70 && d < 190; });
     return pick(this.random, far.length ? far : this.city.stops);
+  }
+
+  /** Everyone comes by once before anyone comes back. */
+  private nextCustomer(): Customer {
+    if (!this.queue.length) this.queue = CUSTOMERS.filter(c => c !== this.waiting);
+    return this.queue.splice(Math.floor(this.random() * this.queue.length), 1)[0];
   }
 
   private dropCrate() {

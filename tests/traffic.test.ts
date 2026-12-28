@@ -86,6 +86,7 @@ describe('a free drive', () => {
     Object.assign(run.van, { x: run.stop.x, z: run.stop.z, vx: 0, vz: 0 });
     run.step(STILL);
     expect(run.taka).toBe(60);
+    run.say({ does: 'take', ask: null, tone: 'plain' });
     run.van.vz = run.van.forward = 5;
     run.step({ ...STILL, brake: false });
     expect(run.travelled).toBeGreaterThan(0);

@@ -10,8 +10,8 @@ import { bumps, clock, noise, plain as asNumbers, weather } from './surfaces';
 import { facade, gravel, SIGN_COUNT, shops, signs, signUv } from './textures';
 import { makeGrass, makeTrees } from './trees';
 
-const FLOOR = 3.2;
-const SHOP = 3.5;
+export const FLOOR = 3.2;
+export const SHOP = 3.5;
 const BAY = 3.2;
 
 /** Everything that never moves. Built once from the rules' city. */

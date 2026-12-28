@@ -119,6 +119,17 @@ export class Sound {
   tick() { this.note(880, 0, 0.06, 0.16, 'square'); }
   over() { [392, 330, 262].forEach((f, n) => this.note(f, n * 0.2, 0.5, 0.28)); }
 
+  /** Wings of birds taking off. */
+  flap(many: number) { for (let n = 0; n < clamp(many * 2, 5, 14); n++) this.note(150 + Math.random() * 130, n * 0.045 + Math.random() * 0.02, 0.045, 0.1, 'triangle', 70); }
+  /** Kaa, kaa. */
+  caw(far: number) {
+    const loud = clamp(1 - far / 45, 0, 1) * 0.07, f = 470 + Math.random() * 90;
+    if (loud) for (let n = 0; n < 2 + Math.random() * 2; n++) { this.note(f, n * 0.34, 0.2, loud, 'sawtooth', f * 0.72); this.note(f * 1.52, n * 0.34, 0.17, loud * 0.6, 'square', f); }
+  }
+
+  /** Somebody talking: a short mumble for every few letters, as in old adventure games. */
+  talk(pitch: number, letters: number) { for (let n = 0; n < clamp(Math.round(letters / 7), 3, 13); n++) { const f = pitch * (0.88 + Math.random() * 0.34); this.note(f, n * 0.085 + Math.random() * 0.02, 0.09, 0.13, 'triangle', f * (0.85 + Math.random() * 0.3)); this.note(f * 2.6, n * 0.085, 0.05, 0.03, 'sawtooth'); } }
+
   /** Someone shouting "Oi!" as they jump aside. */
   shout() { const f = 210 + Math.random() * 190; this.note(f, 0, 0.09, 0.14, 'sawtooth', f * 1.35); this.note(f * 1.35, 0.08, 0.2, 0.16, 'sawtooth', f * 0.85); }
 

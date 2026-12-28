@@ -29,4 +29,10 @@
 - People were black shapes at night, so they now get a little lamp light.
 - Speed at 1360x765 with traffic: on the Intel chip 28, 30 and 39 frames a second by day (levels 3, 2, 1) and 31 at the top level by night. On the GTX 1650 about 60 on all levels. Traffic and the new street cost the Intel chip about 16 frames at the top level.
 - 46 checks pass, 20 of them robot runs in 20 cities.
-- Not done: nobody has played it with a real controller or judged the feel of the driving yet.
+- The team lead played it and likes the driving and drifting, so that stays as it is.
+- Added bargaining. Eight customers, two languages, 1 to 4 for quick answers or your own words. The van and the clock wait while you talk. If you walk away, you get a poorly paid plain load.
+- The AI part is written and tested with made-up AI replies. It has not talked to the real Gemini yet, because this project has no key.
+- Fixed on the way: the customers had each other's bodies (the list was read backwards), said yes too fast, and letters typed in the box would have worked as game keys.
+- The development server was watching the test browser's files and reloaded the game again and again. It needed a restart to read its new settings.
+- Added clouds that come and go, and 264 pigeons and crows: on roads, in parks, on roofs and circling in the sky. They fly up when something comes close.
+- 75 checks pass, 20 of them robot runs that also bargain.

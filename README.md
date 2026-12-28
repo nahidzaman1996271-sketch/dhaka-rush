@@ -2,9 +2,11 @@
 
 A 3D driving game for the browser. You drive a battery rickshaw-van through a made-up part of Dhaka and deliver crates before the clock runs out. Swing the van too hard and the crates fall off. Perfect deliveries in a row pay a growing bonus. People walk on the footpaths: use the horn, because not everyone is looking. If you knock someone over they get up and shout, and you lose 20 taka and your bonus.
 
+After each delivery the customer offers you the next load, and you bargain over the price. Eight customers have their own character, secret top price, and way of talking, in English and Bangla. Press 1 to 4 for quick answers or type your own.
+
 The roads have cycle rickshaws with passengers, CNGs, buses and traffic police at the busy crossings. Everyone keeps left. Fuchka and jhalmuri sellers work on the footpaths, and their carts fly if you hit them. Day turns into night while you play. **Free drive** has no timer: go wherever you like and deliver only if you want to.
 
-Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, one city and a timer. Customers who bargain with you and a city that reacts come next (see [PLAN.md](PLAN.md)).
+Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. A city that reacts comes next (see [PLAN.md](PLAN.md)).
 
 ## Play it on your computer
 
@@ -29,9 +31,15 @@ Then open http://localhost:5190. On Windows you can double-click `Play.cmd` inst
 
 A game controller works in theory: right trigger to go, left trigger to brake, left stick to steer. It has not been tested with a real one yet.
 
+### Turning on the AI customers
+
+The game works without a key: customers then use written lines, and simple rules read what you type. For AI customers, copy `.env.example` to `.env`, put a Gemini key in it and start the game again. The key stays on the server part and never reaches the browser. What you type while bargaining is sent to Google's Gemini.
+
 ## How the code is split
 
 - `src/sim`: the rules. Driving, cargo, city, traffic, food carts, timer, and a robot driver. No graphics, so the tests can play whole runs in a moment.
+- `src/talk`: bargaining. `customers.ts` has every character, line and price, and is the file to edit. `haggle.ts` is the only place where a price changes.
+- `server`: the small part that asks the AI, hides the key and limits use.
 - `src/view`: the picture, drawn with Three.js. `src/view/people` loads the people and bends their bodies on the graphics card.
 - `tools`: prepares the people from the Microsoft Rocketbox files. You only need it to change who is in the game.
 - `src/audio`: every sound and the music, made in code.
@@ -43,6 +51,6 @@ A game controller works in theory: right trigger to go, left trigger to brake, l
 
 Claude Code (Claude Opus) wrote the code, the city, the van, their textures and the sounds, and chose and prepared the people from an open library, following directions from the team. The team chooses the idea, the design and the feel, and tests the game by playing.
 
-There is no AI inside the game yet. That is planned for the next steps.
+Inside the game, Google Gemini can play the customers when you type to them. It works out what you meant (a price, a joke, an insult) and writes the reply. It can't set a price: the game's own rules decide that, and the customer's secret top price is never sent to the AI. Replies with a price of their own, a link or odd text are thrown away. If the AI is off, slow or over its limit, the written lines take over and the screen says so.
 
 See [CREDITS.md](CREDITS.md) for the libraries and [BUILD_LOG.md](BUILD_LOG.md) for the history.

@@ -47,7 +47,9 @@ describe('the bonus', () => {
     const run = new Run(1), pay: number[] = [];
     for (const crates of [3, 3, 3, 2, 3]) {
       Object.assign(run.van, { x: run.stop.x, z: run.stop.z, vx: 0, vz: 0, crates });
+      run.job.price = 60;
       for (const e of run.step({ drive: 0, steer: 0, brake: false, horn: false })) if (e.type === 'delivered') pay.push(e.taka);
+      run.say({ does: 'take', ask: null, tone: 'plain' });
     }
     expect(pay).toEqual([60, 70, 80, 40, 60]);
   });

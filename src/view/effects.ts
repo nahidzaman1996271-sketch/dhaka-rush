@@ -93,7 +93,8 @@ export class StopView {
   readonly customers: Actor[] = [];
   private ring: Mesh;
   private beam: Mesh;
-  private person = 0;
+  /** The one who got the last crates and has the next load. */
+  talker: Actor | null = null;
 
   constructor() {
     const glow = (opacity: number) => new MeshBasicMaterial({ color: LOOK.vanYellow, transparent: true, opacity, side: DoubleSide, depthWrite: false, blending: AdditiveBlending });
@@ -109,14 +110,14 @@ export class StopView {
     this.root.add(this.ring, this.beam);
   }
 
-  /** `served` is true when the last customer got their crates. */
-  move(stop: Stop, served = false) {
+  /** `served` is true when the last customer got their crates. `person` is which body the new one has. */
+  move(stop: Stop, person: number, served = false) {
     this.root.position.set(stop.x, 0, stop.z);
     const last = this.customers.pop();
     this.customers.length = 0;
-    if (last && served) this.customers.push({ ...last, clip: 'cheer' });
-    this.person++;
-    this.customers.push({ look: (this.person * 0.377) % 1, clip: 'wave', x: stop.curb.x, z: stop.curb.z, heading: Math.atan2(stop.x - stop.curb.x, stop.z - stop.curb.z) });
+    this.talker = last && served ? { ...last, clip: 'cheer' } : null;
+    if (this.talker) this.customers.push(this.talker);
+    this.customers.push({ look: (person + 0.5) / 104 + (person * 5 % 13) / 13, clip: 'wave', x: stop.curb.x, z: stop.curb.z, heading: Math.atan2(stop.x - stop.curb.x, stop.z - stop.curb.z) });
   }
 
   update(time: number) {

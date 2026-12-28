@@ -25,6 +25,8 @@ export class Robot {
   }
 
   drive(run: Run): Controls {
+    // Asks for a little more until the last price, then takes it.
+    if (run.talk) { const { state, offer } = run.talk; run.say(state === 'last' ? { does: 'take', ask: null, tone: 'plain' } : { does: 'ask', ask: offer + 15, tone: 'polite' }); }
     const { van, stop } = run;
     if (this.goal !== stop) {
       this.goal = stop;

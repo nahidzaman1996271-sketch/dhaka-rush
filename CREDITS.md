@@ -8,9 +8,11 @@
 | meshoptimizer (only in the tools) | npm | MIT |
 | People and their walking, waving, cheering and angry movements | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), changed: skin tones, dyed clothes, lungis, lighter versions | MIT, copy in `public/people/LICENSE.md` |
 | Falling, lying, getting up, dodging, driving, pedalling, sitting, selling, eating and traffic police movements | Made in code for this game | MIT, as this project |
-| 3D models of the city, van, other vehicles, food carts and trees, textures, van art, icons | Made in code for this game | MIT, as this project |
+| 3D models of the city, van, other vehicles, food carts, birds and trees, textures, van art, icons | Made in code for this game | MIT, as this project |
 | Sounds | Made in code with the Web Audio API | MIT, as this project |
 | Letters | Fonts already on the player's computer | not included here |
+| Customers' written lines and characters | Written with Claude Code | MIT, as this project |
+| AI customers (only with a key) | Google Gemini API | Google's terms |
 | Coding help | Claude Code (Claude Opus) | |
 | Game-making guides read by Claude Code | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) by Abhishek Barali. Not part of the game | Apache 2.0 |
 

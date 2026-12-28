@@ -8,7 +8,10 @@ import { lerp, wrapAngle } from './sim/math';
 import { Robot } from './sim/robot';
 import { Run, STEP, type GameEvent } from './sim/run';
 import { FEEL, IDLE } from './sim/van';
+import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
+import { TalkPanel } from './ui/talkPanel';
+import { Birds } from './view/birds';
 import { ChaseCamera } from './view/chase';
 import { makeCityView } from './view/cityView';
 import { Dust, PropsView, StopView } from './view/effects';
@@ -33,6 +36,7 @@ class Game {
   private input = new Input(code => this.press(code));
   private city = makeCity(CITY);
   private stalls = new StallsView(this.city);
+  private birds = new Birds(this.city);
   private vanView = new VanView();
   private headlight = makeHeadlight();
   private stopView = new StopView();
@@ -44,6 +48,20 @@ class Game {
   private peopleView!: Crowd;
   private vehicles!: VehiclesView;
   private settings = loadSettings();
+  private panel = new TalkPanel({
+    spoke: (who, line, outcome) => {
+      this.sound.talk(who.voice, line.length);
+      const { talker } = this.stopView;
+      if (talker) talker.clip = outcome === 'last' || outcome === 'bye' ? 'angry' : outcome === 'deal' ? 'cheer' : outcome === 'hello' ? 'wave' : 'idle';
+      if (talker?.clip === 'wave') setTimeout(() => { if (talker.clip === 'wave') talker.clip = 'idle'; }, 2200);
+    },
+    done: (outcome, line) => {
+      const { price } = this.run.job;
+      if (outcome === 'deal') this.sound.delivered(1, 0); else this.sound.crateLost();
+      this.hud.note(outcome === 'deal' ? `“${line}”\nThis load pays ৳${price}` : `“${line}”\nYou find mixed goods for ৳${price}`, 3.2);
+    },
+    language: language => this.setLanguage(language),
+  }, this.settings.language);
   private state: 'title' | 'play' | 'pause' | 'over' = 'title';
   /** A heavy crash stops the action for a moment. The camera and the menus keep going. */
   private frozenUntil = 0;
@@ -55,7 +73,7 @@ class Game {
   private overAt = 0;
 
   constructor() {
-    this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.stalls.root, this.dust.mesh);
+    this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.stalls.root, this.dust.mesh, this.birds.root);
     this.vanView.root.add(this.headlight, this.headlight.target);
     this.hud.drawCity(this.city);
     this.begin();
@@ -68,6 +86,8 @@ class Game {
     press('menu', () => this.menu());
     const sky = document.getElementById('set-sky') as HTMLSelectElement;
     sky.onchange = () => { this.settings.sky = sky.value as Settings['sky']; saveSettings(this.settings); };
+    const language = document.getElementById('set-language') as HTMLSelectElement;
+    language.onchange = () => this.setLanguage(language.value as Language);
     document.getElementById('resume')!.onclick = () => this.pause(false);
     for (const name of ['sound', 'music', 'calm'] as const) {
       const box = document.getElementById(`set-${name}`) as HTMLInputElement;
@@ -78,7 +98,15 @@ class Game {
     requestAnimationFrame(now => this.frame(now));
   }
 
+  private setLanguage(language: Language) {
+    this.settings.language = language;
+    saveSettings(this.settings);
+    this.applySettings();
+    this.panel.speak(language);
+  }
+
   private begin(free = false) {
+    this.panel.close();
     this.run = new Run(1 + Math.floor(Math.random() * 1e6), this.city, free);
     this.robot = null;
     if (this.propsView) for (const old of [this.propsView.root, this.peopleView.root, this.vehicles.root]) this.stage.scene.remove(old);
@@ -87,7 +115,7 @@ class Game {
     this.peopleView = new Crowd(this.run.walkers);
     this.vehicles = new VehiclesView(this.run);
     this.stage.scene.add(this.propsView.root, this.peopleView.root, this.vehicles.root);
-    this.stopView.move(this.run.stop);
+    this.stopView.move(this.run.stop, this.run.waiting.person);
     this.chase = new ChaseCamera(this.stage.camera, this.run.van.heading);
     this.chase.calm = this.settings.calm;
     this.frozenUntil = 0;
@@ -98,6 +126,7 @@ class Game {
     const { sound, music, calm, sky } = this.settings;
     for (const name of ['sound', 'music', 'calm'] as const) (document.getElementById(`set-${name}`) as HTMLInputElement).checked = this.settings[name];
     (document.getElementById('set-sky') as HTMLSelectElement).value = sky;
+    (document.getElementById('set-language') as HTMLSelectElement).value = this.settings.language;
     this.sound.set(sound, music);
     this.stage.calm = this.chase.calm = calm;
   }
@@ -140,6 +169,7 @@ class Game {
   }
 
   private press(code: string) {
+    if (this.state === 'play' && this.panel.press(code)) return;
     if (code === 'KeyM') { this.settings.sound = !this.settings.sound; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sound ? 'Sound on' : 'Sound off'); }
     if (code === 'KeyN' && this.state !== 'pause') { this.settings.sky = this.stage.night > 0.5 ? 'day' : 'night'; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sky === 'day' ? 'Day' : 'Night'); }
     if (code === 'KeyR' && this.state === 'play') this.play(this.run.free);
@@ -171,6 +201,9 @@ class Game {
     this.propsView.update(this.stage.camera);
     this.stalls.update(this.run, this.stage.camera);
     this.peopleView.update(this.run.walkers, this.stopView.customers, this.stage.camera, dt);
+    const birds = this.birds.update(this.run, this.stage.camera, controls.horn && !this.run.talk, this.stage.night, dt);
+    if (this.state === 'play' && birds.up) this.sound.flap(birds.up);
+    if (this.state === 'play' && birds.caw) this.sound.caw(Math.hypot(birds.caw.x - this.run.van.x, birds.caw.z - this.run.van.z));
     this.vehicles.update(this.run, this.stage.camera, n => {
       const w = this.run.police[n];
       return w.fall === 'no' || w.fall === 'angry' ? { x: w.x + Math.sin(w.heading) * 0.015, y: this.peopleView.headTop(w), z: w.z + Math.cos(w.heading) * 0.015, turn: w.heading } : null;
@@ -178,8 +211,8 @@ class Game {
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
     if (Math.abs(van.forward) > 7 && Math.random() < dt * 22) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
     this.dust.update(dt, this.stage.camera.quaternion);
-    this.chase.update(van, x, z, heading, this.city.solids, this.time, dt);
-    this.sound.update(van, controls.drive, controls.horn, this.state === 'play', this.run.timeLeft < 10, dt);
+    this.chase.update(van, x, z, heading, this.city.solids, this.time, dt, this.state === 'play' && !!this.run.talk);
+    this.sound.update(van, this.run.talk ? 0 : controls.drive, controls.horn, this.state === 'play', !this.run.talk && this.run.timeLeft < 10, dt);
     this.hud.update(this.run, dt);
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
     requestAnimationFrame(next => this.frame(next));
@@ -187,7 +220,7 @@ class Game {
 
   private react(e: GameEvent) {
     const live = this.state === 'play', { van } = this.run;
-    if (e.type === 'delivered') this.stopView.move(this.run.stop, true);
+    if (e.type === 'delivered') this.stopView.move(this.run.stop, this.run.waiting.person, true);
     if (e.type === 'cart') {
       this.crash(Math.max(2, e.force * 0.6));
       // A cloud of flour or puffed rice.
@@ -196,6 +229,15 @@ class Game {
     if (e.type === 'over' && !live) { this.begin(); this.robot = new Robot(0.6); return; }
     if (e.type === 'hit') { this.crash(e.force); for (let n = 0; n < 5; n++) this.dust.puff(van.x + Math.sin(van.heading) * 1.4, van.z + Math.cos(van.heading) * 1.4, 0.35); }
     if (!live) return;
+    if (e.type === 'talk') {
+      const { talker } = this.stopView;
+      if (talker) {
+        // Turns half towards the driver and half towards the camera.
+        const seat = this.chase.meet(talker, van, this.city.solids), to = Math.atan2(van.x - talker.x, van.z - talker.z);
+        talker.heading = to + wrapAngle(Math.atan2(seat.x - talker.x, seat.z - talker.z) - to) * 0.6;
+      }
+      this.panel.open(this.run);
+    }
     if (e.type === 'hit') this.sound.hit(e.force);
     if (e.type === 'smash') this.sound.smash();
     if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); }

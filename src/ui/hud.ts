@@ -56,6 +56,7 @@ export class Hud {
     $('time').classList.toggle('low', !run.free && run.timeLeft < 10);
     [...$('crates').children].forEach((el, n) => el.classList.toggle('gone', n >= van.crates));
     this.text('cargo', `${van.crates} of ${CRATES} crates`);
+    this.text('load', `${run.job.from ? run.job.from.load.en : 'mixed goods'}, ৳${run.job.price}`);
     const away = distance(van, stop);
     const turn = wrapAngle(Math.atan2(stop.x - van.x, stop.z - van.z) - van.heading);
     $('arrow').style.transform = `rotate(${-turn}rad)`;
@@ -101,10 +102,10 @@ export class Hud {
     c.strokeText('N', px, py); c.fillText('N', px, py);
   }
 
-  note(text: string) {
+  note(text: string, seconds = 1.8) {
     $('note').textContent = text;
     $('note').classList.add('on');
-    this.noteTimer = 1.8;
+    this.noteTimer = seconds;
   }
 
   /** A quick jump in size for a number that just changed. */
