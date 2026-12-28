@@ -8,6 +8,10 @@ The roads have cycle rickshaws with passengers, CNGs, buses and traffic police a
 
 Made for the Starfield Labs Ultimate AI Game Hackathon by Nahid Ibn Zaman and friends. The street voices are our own.
 
+## Play in the browser
+
+**https://dhaka-rush.netlify.app** (free, no account, on a computer or a phone)
+
 ## Play on Android
 
 Download [Dhaka-Rush.apk](https://github.com/nahidzaman1996271-sketch/dhaka-rush/releases/latest/download/Dhaka-Rush.apk) (5 MB, Android 9 or newer) and open it on your phone. Android asks if you trust apps from outside the Play Store. The game needs no internet. In this version customers use their written lines, not the AI.
