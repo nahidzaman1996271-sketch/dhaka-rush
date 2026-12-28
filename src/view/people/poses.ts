@@ -1,0 +1,84 @@
+import { Quaternion, Vector3 } from 'three';
+import type { Joints, MadeMove, Model, Pose, Reel } from './model';
+
+/** Rocketbox has no falling, lying or getting up, so those are made here from joint angles. */
+export type Angles = Partial<Record<string, [pitch: number, side?: number, twist?: number]>>;
+const RAD = Math.PI / 180, X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1), q = new Quaternion();
+/** How thick the body is round each joint, to rest it on the ground. */
+const THICK: Record<string, number> = { L_Foot: 0.095, R_Foot: 0.095, L_Toe0: 0, R_Toe0: 0, Pelvis: 0.12, Spine2: 0.13, Head: 0.09, L_Hand: 0.03, R_Hand: 0.03, L_Forearm: 0.045, R_Forearm: 0.045, L_Calf: 0.06, R_Calf: 0.06 };
+
+const copy = (p: Pose): Pose => ({ hips: p.hips.clone(), turns: p.turns.map(t => t.clone()) });
+
+/**
+ * Bends a standing body. Every angle is in degrees and is measured from upright for the whole body, not from the joint before it:
+ * a thigh at -90 points straight ahead whatever the hips do. A joint that isn't named follows its parent.
+ */
+export function bend(joints: Joints, standing: Pose, angles: Angles): Pose {
+  const pose = copy(standing), base: Quaternion[] = [], places: Vector3[] = [], total: Quaternion[] = [];
+  joints.place(standing, base, places);
+  for (let i = 0; i < joints.names.length; i++) {
+    const a = angles[joints.names[i].replace('Bip01_', '')], p = joints.parents[i];
+    total[i] = a ? new Quaternion().setFromAxisAngle(Y, (a[2] ?? 0) * RAD).multiply(q.setFromAxisAngle(X, a[0] * RAD)).multiply(new Quaternion().setFromAxisAngle(Z, (a[1] ?? 0) * RAD)) : p < 0 ? new Quaternion() : total[p];
+    const want = total[i].clone().multiply(base[i]);
+    pose.turns[i].copy(p < 0 ? want : total[p].clone().multiply(base[p]).invert().multiply(want));
+  }
+  return pose;
+}
+
+/** Moves the body up or down until its lowest part touches the ground. */
+function rest(joints: Joints, pose: Pose, feetAt?: number) {
+  const turns: Quaternion[] = [], places: Vector3[] = [];
+  joints.place(pose, turns, places);
+  pose.hips.y -= Math.min(...Object.entries(THICK).map(([n, r]) => places[joints.index[n]].y - r));
+  if (feetAt !== undefined) pose.hips.z += feetAt - Math.max(places[joints.index.L_Foot].z, places[joints.index.R_Foot].z);
+  return pose;
+}
+
+const mix = (a: Angles, b: Angles, t: number): Angles => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => {
+  const p = a[k] ?? [0, 0, 0], r = b[k] ?? [0, 0, 0];
+  return [k, [0, 1, 2].map(n => (p[n] ?? 0) + ((r[n] ?? 0) - (p[n] ?? 0)) * t) as [number, number, number]];
+}));
+
+const LYING: Angles = {
+  Pelvis: [-90], Spine: [-90], Spine1: [-90], Spine2: [-90], Neck: [-86], Head: [-80, 0, 0], L_Thigh: [-96, 9], R_Thigh: [-104, -14], L_Calf: [-84, 9], R_Calf: [-62, -14], L_Foot: [-104, 14], R_Foot: [-70, -14],
+  L_UpperArm: [-90, 44], L_Forearm: [-90, 62], L_Hand: [-90, 62], R_UpperArm: [-90, -30], R_Forearm: [-90, -78], R_Hand: [-90, -78],
+};
+const GET_UP: [time: number, feet: number, angles: Angles][] = [
+  [0, 0.86, LYING],
+  [0.3, 0.6, { Pelvis: [-42], Spine: [-28], Spine1: [-12], Spine2: [0], Neck: [6], Head: [12], L_Thigh: [-128, 6], R_Thigh: [-112, -10], L_Calf: [-22, 4], R_Calf: [-48, -6], L_Foot: [-8], R_Foot: [-22], L_UpperArm: [38, 14], L_Forearm: [26, 10], L_Hand: [60, 10], R_UpperArm: [44, -14], R_Forearm: [30, -10], R_Hand: [64, -10] }],
+  [0.58, 0.24, { Pelvis: [34], Spine: [40], Spine1: [44], Spine2: [46], Neck: [30], Head: [18], L_Thigh: [-104, 7], R_Thigh: [-78, -9], L_Calf: [30, 3], R_Calf: [52, -4], L_Foot: [2], R_Foot: [22], L_UpperArm: [-26, 8], L_Forearm: [-62], L_Hand: [-62], R_UpperArm: [10, -10], R_Forearm: [-14], R_Hand: [-10] }],
+  [0.8, 0.08, { Pelvis: [26], Spine: [32], Spine1: [34], Spine2: [34], Neck: [22], Head: [10], L_Thigh: [-44, 3], R_Thigh: [-30, -4], L_Calf: [20], R_Calf: [22], L_Foot: [0], R_Foot: [0], L_UpperArm: [-22, 4], L_Forearm: [-48], L_Hand: [-48], R_UpperArm: [-14, -4], R_Forearm: [-40], R_Hand: [-40] }],
+  [1, 0, {}],
+];
+
+const flail = (t: number): Angles => {
+  const s = (n: number) => Math.sin(t * Math.PI * 2 + n * 2.1);
+  return {
+    Spine: [-8 + s(0) * 8], Spine2: [-12 + s(0) * 14, s(3) * 8], Head: [-10 + s(1) * 20], L_UpperArm: [-60 + s(1) * 45, 55 + s(2) * 25], L_Forearm: [-85 + s(1.4) * 45, 50], R_UpperArm: [-45 + s(3) * 50, -60 + s(4) * 22], R_Forearm: [-75 + s(3.4) * 45, -55],
+    L_Thigh: [-38 + s(2) * 32, 12], L_Calf: [18 + s(2.5) * 30, 10], R_Thigh: [-22 - s(2) * 34, -14], R_Calf: [34 - s(2.5) * 28, -12],
+  };
+};
+
+export function madeMoves(model: Omit<Model, 'strips' | 'table'>): Record<MadeMove, Reel> {
+  const { joints } = model, stand = model.move('idle', 0);
+  stand.hips.x = stand.hips.z = 0;
+  const FRAMES = 32, rise = Array.from({ length: FRAMES + 1 }, (_, f) => {
+    const t = f / FRAMES, k = Math.max(0, GET_UP.findIndex(g => g[0] >= t) - 1), [t0, z0, a] = GET_UP[k], [t1, z1, b] = GET_UP[k + 1], u = (t - t0) / (t1 - t0), s = u * u * (3 - 2 * u);
+    const pose = rest(joints, bend(joints, stand, mix(a, b, s)), z0 + (z1 - z0) * s);
+    // The very end is the person standing as they always do.
+    if (t > 0.8) { const e = ((t - 0.8) / 0.2) ** 2; pose.turns.forEach((q, i) => q.slerp(stand.turns[i], e)); pose.hips.lerp(stand.hips, e); }
+    return pose;
+  });
+  // The rules tip a fallen body over by themselves, so lying down is stored as if it stood upright.
+  const lying = rise[0], upright = new Quaternion().setFromAxisAngle(X, Math.PI / 2), flat: Pose = { hips: new Vector3(0, stand.hips.y, 0), turns: lying.turns.map((q, i) => (joints.parents[i] < 0 ? upright.clone().multiply(q) : q.clone())) };
+  const duck = Array.from({ length: 9 }, (_, f) => {
+    const s = Math.sin((f / 8) * Math.PI * 2) * 5;
+    return rest(joints, bend(joints, stand, { Pelvis: [12], Spine: [18], Spine2: [24], Head: [2 + s], L_Thigh: [-48, 9], R_Thigh: [-26, -11], L_Calf: [26, 5], R_Calf: [34, -6], L_Foot: [0, 4], R_Foot: [6, -4], L_UpperArm: [-52 + s, 16], L_Forearm: [-138 - s, -6], L_Hand: [-150], R_UpperArm: [-60 - s, -16], R_Forearm: [-146 + s, 6], R_Hand: [-158] }), 0);
+  });
+  return {
+    fly: { poses: Array.from({ length: 17 }, (_, f) => bend(joints, stand, flail(f / 16))), seconds: 0.62, travel: 0 },
+    lie: { poses: [flat, flat], seconds: 1, travel: 0 },
+    rise: { poses: rise, seconds: 1.7, travel: 0 },
+    dodge: { poses: duck, seconds: 0.4, travel: 0 },
+  };
+}

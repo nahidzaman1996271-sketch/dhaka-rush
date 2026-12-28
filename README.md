@@ -29,7 +29,8 @@ A game controller works in theory: right trigger to go, left trigger to brake, l
 ## How the code is split
 
 - `src/sim`: the rules. Driving, cargo, city, timer, and a robot driver. No graphics, so the tests can play whole runs in a moment.
-- `src/view`: the picture, drawn with Three.js.
+- `src/view`: the picture, drawn with Three.js. `src/view/people` loads the people and bends their bodies on the graphics card.
+- `tools`: prepares the people from the Microsoft Rocketbox files. You only need it to change who is in the game.
 - `src/audio`: every sound and the music, made in code.
 - `src/ui`: the words, numbers and small map.
 
@@ -37,7 +38,7 @@ A game controller works in theory: right trigger to go, left trigger to brake, l
 
 ## Which AI tool did what
 
-Claude Code (Claude Opus) wrote the code, the shapes, the textures and the sounds, following directions from the team. The team chooses the idea, the design and the feel, and tests the game by playing.
+Claude Code (Claude Opus) wrote the code, the city, the van, their textures and the sounds, and chose and prepared the people from an open library, following directions from the team. The team chooses the idea, the design and the feel, and tests the game by playing.
 
 There is no AI inside the game yet. That is planned for the next steps.
 

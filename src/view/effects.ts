@@ -1,8 +1,7 @@
 import { AdditiveBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, type Quaternion } from 'three';
 import { propShapes } from './cityView';
 import { LOOK } from './look';
-import { Figure } from './figure';
-import { looks } from './peopleView';
+import type { Actor } from './people/crowd';
 import { soft } from './textures';
 import type { PropKind, Stop } from '../sim/city';
 import type { Prop } from '../sim/props';
@@ -83,7 +82,8 @@ export class Dust {
 /** The customer waiting at the next stop, the ring to park in and a soft beam you can see from far away. */
 export class StopView {
   readonly root = new Group();
-  private people: Figure[];
+  /** The customer who waits here, and the last one, who is happy for a moment. */
+  readonly customers: Actor[] = [];
   private ring: Mesh;
   private beam: Mesh;
   private person = 0;
@@ -99,27 +99,20 @@ export class StopView {
     const { position } = this.beam.geometry.attributes, shade: number[] = [];
     for (let n = 0; n < position.count; n++) { const v = position.getY(n) > 0 ? 0 : 1; shade.push(v, v, v); }
     this.beam.geometry.setAttribute('color', new Float32BufferAttribute(shade, 3));
-    this.people = [0.18, 0.13, 0.02, 0.06].map(look => { const { kind, colors } = looks(look); return new Figure(kind, colors); });
-    this.root.add(this.ring, this.beam, ...this.people.map(p => p.root));
+    this.root.add(this.ring, this.beam);
   }
 
-  move(stop: Stop) {
+  /** `served` is true when the last customer got their crates. */
+  move(stop: Stop, served = false) {
     this.root.position.set(stop.x, 0, stop.z);
-    this.person = (this.person + 1) % this.people.length;
-    this.people.forEach((p, n) => {
-      p.root.visible = n === this.person;
-      p.root.position.set(stop.curb.x - stop.x, 0.13, stop.curb.z - stop.z);
-      p.root.rotation.y = Math.atan2(stop.x - stop.curb.x, stop.z - stop.curb.z);
-    });
+    const last = this.customers.pop();
+    this.customers.length = 0;
+    if (last && served) this.customers.push({ ...last, clip: 'cheer' });
+    this.person++;
+    this.customers.push({ look: (this.person * 0.377) % 1, clip: 'wave', x: stop.curb.x, z: stop.curb.z, heading: Math.atan2(stop.x - stop.curb.x, stop.z - stop.curb.z) });
   }
 
   update(time: number) {
-    const who = this.people[this.person], { armL, foreL, armR, foreR, head } = who.bones;
-    who.walk(time * 1.5, 0.12);
-    armL.rotation.set(0, 0, 2.45); foreL.rotation.set(0, 0, 0.35 + Math.sin(time * 9) * 0.45);
-    armR.rotation.set(0.1, 0, -0.35); foreR.rotation.set(-0.5, 0, 0.9);
-    head.rotation.z = Math.sin(time * 4) * 0.06;
-    who.root.position.y = 0.145 + Math.max(0, Math.sin(time * 5)) * 0.05;
     this.ring.scale.setScalar(1 + Math.sin(time * 4) * 0.03);
     (this.beam.material as MeshBasicMaterial).opacity = 0.2 + Math.sin(time * 3) * 0.04;
   }

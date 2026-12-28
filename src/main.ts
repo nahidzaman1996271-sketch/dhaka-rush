@@ -12,7 +12,9 @@ import { Hud } from './ui/hud';
 import { ChaseCamera } from './view/chase';
 import { makeCityView } from './view/cityView';
 import { Dust, PropsView, StopView } from './view/effects';
-import { PeopleView } from './view/peopleView';
+import { Crowd } from './view/people/crowd';
+import { loadPeople } from './view/people/model';
+import { madeMoves } from './view/people/poses';
 import { Stage } from './view/stage';
 import { VanView } from './view/vanView';
 
@@ -32,7 +34,7 @@ class Game {
   private chase!: ChaseCamera;
   private run!: Run;
   private robot: Robot | null = null;
-  private peopleView!: PeopleView;
+  private peopleView!: Crowd;
   private settings = loadSettings();
   private state: 'title' | 'play' | 'pause' | 'over' = 'title';
   /** A heavy crash stops the action for a moment. The camera and the menus keep going. */
@@ -67,7 +69,7 @@ class Game {
     if (this.propsView) for (const old of [this.propsView.root, this.peopleView.root]) this.stage.scene.remove(old);
     if (this.propsView) { release(this.propsView.root); this.peopleView.dispose(); }
     this.propsView = new PropsView(this.run.props);
-    this.peopleView = new PeopleView(this.run.walkers);
+    this.peopleView = new Crowd(this.run.walkers);
     this.stage.scene.add(this.propsView.root, this.peopleView.root);
     this.stopView.move(this.run.stop);
     this.chase = new ChaseCamera(this.stage.camera, this.run.van.heading);
@@ -126,7 +128,7 @@ class Game {
     this.vanView.update(van, x, z, heading, this.time, dt);
     this.stopView.update(this.time);
     this.propsView.update();
-    this.peopleView.update(this.run.walkers, x, z, heading, this.time);
+    this.peopleView.update(this.run.walkers, this.stopView.customers, this.stage.camera, dt);
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
     if (Math.abs(van.forward) > 7 && Math.random() < dt * 22) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
     this.dust.update(dt, this.stage.camera.quaternion);
@@ -139,7 +141,7 @@ class Game {
 
   private react(e: GameEvent) {
     const live = this.state === 'play', { van } = this.run;
-    if (e.type === 'delivered') this.stopView.move(this.run.stop);
+    if (e.type === 'delivered') this.stopView.move(this.run.stop, true);
     if (e.type === 'over' && !live) { this.begin(); this.robot = new Robot(0.6); return; }
     if (e.type === 'hit') { this.crash(e.force); for (let n = 0; n < 5; n++) this.dust.puff(van.x + Math.sin(van.heading) * 1.4, van.z + Math.cos(van.heading) * 1.4, 0.35); }
     if (!live) return;
@@ -191,5 +193,11 @@ function release(old: Object3D) {
   old.traverse(o => { if (o instanceof InstancedMesh) { o.geometry.dispose(); o.material.dispose(); o.dispose(); } });
 }
 
-const game = new Game();
-if (import.meta.env.DEV) Object.assign(window, { game, Robot });
+loadPeople(madeMoves).then(() => {
+  const game = new Game();
+  document.getElementById('loading')!.remove();
+  if (import.meta.env.DEV) Object.assign(window, { game, Robot });
+}).catch(error => {
+  console.error(error);
+  document.getElementById('loading')!.textContent = 'The game could not load. Check your connection and reload the page.';
+});

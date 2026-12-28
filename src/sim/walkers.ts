@@ -6,8 +6,8 @@ const COUNT = 170;
 const INSET = 1.9;
 
 const LIE = 1.5;
-const RISE = 0.9;
-const ANGRY = 1.8;
+const RISE = 1.7;
+const ANGRY = 2.4;
 
 /** Someone out on the footpath. `along` is how far round their block they are; `ox, oz` is how far they are from their path. */
 export interface Walker extends Vec {
