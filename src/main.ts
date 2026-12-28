@@ -14,8 +14,8 @@ import { ADVICE, FLASHES, PAPER, writtenPaper } from './news/lines';
 import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
 import { GaragePanel, loadGarage, saveGarage } from './ui/garagePanel';
-import { LINES, type Moment } from './audio/voices';
-import type { Vehicle } from './sim/traffic';
+import { LINES, MOMENTS, SPEAKERS, type Moment } from './audio/voices';
+import type { Vehicle, VehicleKind } from './sim/traffic';
 import { isMan, type Walker } from './sim/walkers';
 import { groundAt } from './sim/city';
 import { TalkPanel } from './ui/talkPanel';
@@ -77,6 +77,8 @@ class Game {
   /** Money and parts that stay after a run. */
   private garage = loadGarage();
   private shop = new GaragePanel(() => this.garage, garage => { this.garage = garage; saveGarage(garage); this.sound.fit(); this.park(); });
+  /** Somebody who had to jump, and when it is clear that nothing happened to them. */
+  private missed: { who: Walker; at: number } | null = null;
   /** The run whose money is already in the garage. */
   private banked: Run | null = null;
   private state: 'title' | 'play' | 'pause' | 'over' | 'garage' = 'title';
@@ -219,6 +221,7 @@ class Game {
     this.hud.screen('play');
     this.hud.note(free ? 'Drive wherever you like' : 'Take the crates to the yellow light');
     this.sound.freshVoice();
+    this.missed = null;
     this.say('start');
   }
 
@@ -273,7 +276,12 @@ class Game {
     this.sound.update(van, this.run.talk ? 0 : controls.drive, controls.horn, this.state === 'play', !this.run.talk && this.run.timeLeft < 10, dt);
     this.hud.update(this.run, dt);
     if (playing && this.state === 'play' && !this.run.talk) {
-      if (controls.horn) this.say('horn');
+      if (controls.horn) { const bus = this.nearest('bus'); if (!bus || bus.far > 13 || !this.say('hornAtBus')) this.say('horn'); }
+      if (this.missed && this.time > this.missed.at) {
+        const { who } = this.missed;
+        this.missed = null;
+        if (who.fall === 'no') this.say(isMan(who) ? 'onlooker' : 'womanSafe', who);
+      }
       if (this.run.timeLeft < 10 && !this.run.free) this.say('hurry');
       this.busLife();
     }
@@ -313,30 +321,29 @@ class Game {
     // Seen from the van, +x is on the left when it looks along +z.
     const said = this.sound.say(moment, { far, side: far > 1 ? -(dx * Math.cos(van.heading) - dz * Math.sin(van.heading)) / far : 0 });
     if (!said) return false;
-    const name = !who ? '' : 'kind' in who ? { en: 'Bus helper: ', bn: 'হেলপার: ' }[language] : { en: 'Man on the street: ', bn: 'পথচারী: ' }[language];
-    this.hud.caption(name + LINES[said.file][language].replaceAll('  /  ', ' '), said.seconds);
+    this.hud.caption(SPEAKERS[MOMENTS[moment].by][language] + LINES[said.file][language].replaceAll('  /  ', ' '), said.seconds);
     return true;
   }
 
-  /** The nearest man on foot to whom something has just happened. Women have no recordings yet. */
-  private nearestMan(is: (w: Walker) => boolean) {
+  /** The nearest person on foot to whom something has just happened, and if it is a man or a woman. */
+  private nearestPerson(is: (w: Walker) => boolean) {
     const { van, walkers } = this.run;
-    let best: Walker | null = null, far = 14;
-    for (const w of walkers) { const d = Math.hypot(w.x - van.x, w.z - van.z); if (d < far && !w.away && w.job?.does !== 'signal' && isMan(w) && is(w)) { best = w; far = d; } }
-    return best;
+    let who: Walker | null = null, far = 14;
+    for (const w of walkers) { const d = Math.hypot(w.x - van.x, w.z - van.z); if (d < far && !w.away && w.job?.does !== 'signal' && is(w)) { who = w; far = d; } }
+    return who && { who, kind: isMan(who) ? 'man' as const : 'woman' as const };
   }
 
-  private nearestBus() {
+  private nearest(kind: VehicleKind) {
     const { van, traffic } = this.run;
-    let best: Vehicle | null = null, far = Infinity;
-    for (const v of traffic.vehicles) { const d = Math.hypot(v.x - van.x, v.z - van.z); if (v.kind === 'bus' && d < far) { best = v; far = d; } }
-    return best && { bus: best, far };
+    let who: Vehicle | null = null, far = Infinity;
+    for (const v of traffic.vehicles) { const d = Math.hypot(v.x - van.x, v.z - van.z); if (v.kind === kind && d < far) { who = v; far = d; } }
+    return who && { who, far };
   }
 
   /** The helper calls for passengers whether you listen or not. */
   private busLife() {
-    const near = this.nearestBus();
-    if (near && near.far < 17) this.say(near.bus.held ? 'busJam' : near.bus.speed < 0.6 ? 'busStands' : 'busDrives', near.bus);
+    const near = this.nearest('bus');
+    if (near && near.far < 17) this.say(near.who.held ? 'busJam' : near.who.speed < 0.6 ? 'busStands' : 'busDrives', near.who);
   }
 
   private keepPhoto(rank: number, after = 0.35) { if (rank > this.photoRank && rank > (this.photoDue?.rank ?? 0)) this.photoDue = { at: this.time + after, rank }; }
@@ -377,24 +384,25 @@ class Game {
     }
     if (e.type === 'hit') {
       this.sound.hit(e.force);
-      const near = this.nearestBus();
-      if (near && near.far < 6.5) this.say('busHit', near.bus);
+      const near = this.nearest('bus');
+      if (near && near.far < 6.5) this.say('busHit', near.who);
     }
     if (e.type === 'smash') this.sound.smash();
     if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); if (e.force > 5) this.say('kerb'); }
     if (e.type === 'honk') {
       this.sound.honk(e.kind, e.far);
-      const near = e.kind === 'bus' && this.nearestBus();
-      if (near && near.far < 24) this.say('busHonk', near.bus);
+      const near = this.nearest(e.kind);
+      if (near && near.far < 24) this.say(`${e.kind}Honk`, near.who);
     }
     if (e.type === 'tipped') { this.sound.smash(); this.sound.hit(e.force); }
     if (e.type === 'crateLost') { this.sound.crateLost(); this.hud.note(e.left ? 'A crate fell off!' : 'No crates left. Get to the next stop to load more'); }
     if (e.type === 'crateLost') { this.hud.pop('crates'); this.say('crateLost'); }
     if (e.type === 'knock') {
       this.sound.knock();
-      // Either the man on the ground or the driver has something to say about it.
-      const man = Math.random() < 0.6 && this.nearestMan(w => w.fall === 'fly');
-      if (!man || !this.say('manDown', man)) this.say('knock');
+      this.missed = null;
+      // Either the person on the ground or the driver has something to say about it.
+      const hurt = Math.random() < 0.7 && this.nearestPerson(w => w.fall === 'fly');
+      if (!hurt || !this.say(`${hurt.kind}Down`, hurt.who)) this.say('knock');
       this.chase.bump(0.5);
       if (!this.settings.calm) this.frozenUntil = Math.max(this.frozenUntil, performance.now() + 55);
       if (e.fine) this.hud.pop('taka');
@@ -403,16 +411,20 @@ class Game {
     if (e.type === 'cart') {
       this.sound.smash(); this.sound.hit(e.force);
       if (e.fine) this.hud.pop('taka');
+      const cng = e.kind === 'fuchka' && this.nearest('cng');
+      if (cng && cng.far < 32) this.say('fuchkaFlies', cng.who);
       this.hud.note(`${e.kind === 'fuchka' ? 'Fuchka' : 'Jhalmuri'} everywhere!${e.fine ? `\n-৳${e.fine}` : ''}`);
     }
     if (e.type === 'angry') {
-      const man = this.nearestMan(w => w.fall === 'angry');
-      if (!man || !this.say('manAngry', man)) this.sound.shout();
+      const up = this.nearestPerson(w => w.fall === 'angry');
+      if (!up || !this.say(`${up.kind}Angry`, up.who)) this.sound.shout();
     }
     if (e.type === 'scare' && this.time - this.lastShout > 0.35) {
       this.lastShout = this.time;
-      const man = this.nearestMan(w => w.scared && w.fall === 'no');
-      if (!man || !((groundAt(van.x, van.z) > 0 && this.say('manPavement', man)) || this.say('manScared', man))) this.sound.shout();
+      const near = this.nearestPerson(w => w.scared && w.fall === 'no');
+      if (!near || !((groundAt(van.x, van.z) > 0 && this.say(`${near.kind}Pavement`, near.who)) || this.say(`${near.kind}Scared`, near.who))) this.sound.shout();
+      // If they get away from a fast van, that deserves a word too.
+      if (near && Math.abs(van.forward) > 8) this.missed = { who: near.who, at: this.time + 1.2 };
     }
     if (e.type === 'delivered') {
       this.sound.delivered(e.crates, e.streak);

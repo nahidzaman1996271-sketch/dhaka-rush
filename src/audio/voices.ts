@@ -1,5 +1,18 @@
 /** What people shout, and when. The numbers are those of voices/script.txt and of the files in public/voices. */
-export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
+export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'womanScared' | 'womanPavement' | 'womanDown' | 'womanAngry' | 'womanSafe' | 'onlooker' | 'rickshawHonk' | 'cngHonk' | 'fuchkaFlies' | 'hornAtBus' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
+
+/** Whose words they are, for the caption. The driver needs no name. `pitch` lets one voice play several people. */
+export const SPEAKERS = {
+  driver: { en: '', bn: '', pitch: 1 },
+  man: { en: 'Man on the street: ', bn: 'পথচারী: ', pitch: 1 },
+  apa: { en: 'Apa on the street: ', bn: 'আপা: ', pitch: 1 },
+  helper: { en: 'Bus helper: ', bn: 'হেলপার: ', pitch: 1 },
+  puller: { en: 'Rickshaw puller: ', bn: 'রিকশাওয়ালা: ', pitch: 0.93 },
+  cng: { en: 'CNG driver: ', bn: 'সিএনজি চালক: ', pitch: 1.06 },
+  passenger: { en: 'CNG passenger: ', bn: 'সিএনজির যাত্রী: ', pitch: 1.1 },
+  onlooker: { en: 'Man having tea: ', bn: 'চায়ের দোকান থেকে: ', pitch: 0.9 },
+} as const;
+export type Speaker = keyof typeof SPEAKERS;
 
 export const LINES: Record<number, { bn: string; en: string }> = {
   1: { bn: 'চলো রে গাড়ি, আজকে কামাই হবে!', en: 'Come on, van! Today we make money!' },
@@ -19,6 +32,14 @@ export const LINES: Record<number, { bn: string; en: string }> = {
   15: { bn: 'চশমা ঠিক আছে, আমি ঠিক নাই!', en: 'My glasses are fine. I am not!' },
   16: { bn: 'এইটা রাস্তা, না সার্কাস?', en: 'Is this a road or a circus?' },
   17: { bn: 'এই এই এই!  /  আআআ!  /  ধুর মিয়া!', en: 'Hey, hey, hey! Aaah! Oh, come on, mister!' },
+  18: { bn: 'এই যে ভাই, চোখ কি বাসায় রেখে আসছেন?', en: 'Hello, brother! Did you leave your eyes at home?' },
+  19: { bn: 'আস্তে! শাড়িটা নতুন!', en: 'Slowly! This sari is new!' },
+  20: { bn: 'আগে আমি যাব, তারপর আপনার ভ্যান!', en: 'First I go, then your van!' },
+  21: { bn: 'দাঁড়ান, আপনার আম্মাকে ফোন দিচ্ছি!', en: 'Wait there, I am calling your mother!' },
+  22: { bn: 'বাজারের ডিম একটাও আস্ত নাই!', en: 'Not one of my eggs is still whole!' },
+  23: { bn: 'এত তাড়া কিসের, নিজের বিয়ে নাকি?', en: 'Why the hurry? Is it your own wedding?' },
+  24: { bn: 'উফ, একটুর জন্য বাঁচলাম!', en: 'Phew, that was close!' },
+  25: { bn: 'এই এই!  /  উউউহ!  /  আরে আরে আরে!', en: 'Hey, hey! Oooh! No, no, no!' },
   42: { bn: 'ওই প্লাস্টিক, বামে চাপ!', en: 'Hey, plastic! Squeeze left!' },
   43: { bn: 'ওই ভ্যান, বামে চাপ! ডানে বাস, পিছেও বাস!', en: 'Hey, van! Squeeze left! Bus on the right, bus behind too!' },
   44: { bn: 'ওস্তাদ, আস্তে! সামনে ভ্যান, ভিতরে হিরো!', en: 'Slowly, boss! A van ahead, with a hero in it!' },
@@ -27,39 +48,58 @@ export const LINES: Record<number, { bn: string; en: string }> = {
   47: { bn: 'পিছনে যান ভাই, পিছনে পুরা মাঠ খালি!', en: 'Move to the back, brother! There is a whole field free!' },
   48: { bn: 'ওই মিয়া, বাসের রং উঠলে নতুন বাস কিনে দিবা!', en: 'Hey, mister! Scratch the paint and you buy us a new bus!' },
   49: { bn: 'নামলে নামেন, হাঁটলে আগে পৌঁছাবেন!', en: 'Get off if you like. Walking is faster!' },
+  50: { bn: 'ওই বাস, আয়নাটা কি শুধু চুল আঁচড়ানোর জন্য?', en: 'Hey, bus! Is that mirror only for combing your hair?' },
+  51: { bn: 'বড় গাড়ি বলে কি রাস্তা কিনে নিছেন?', en: 'You are big, so you bought the road?' },
+  52: { bn: 'বেল দিছি তিনবার, এখন কি চিঠি দিব?', en: 'I rang three times. Should I write you a letter?' },
+  53: { bn: 'আস্তে মামা, আমার ব্রেক হইল আমার পা!', en: 'Slowly, mama! My brakes are my feet!' },
+  54: { bn: 'ওই ভ্যান, লাইনে থাকো! লাইন কোনটা, সেইটা আমিও জানি না!', en: 'Hey, van, stay in your lane! Which lane? I have no idea either!' },
+  55: { bn: 'মামা, জানালা দিয়ে ফুচকা ঢুকে গেছে!', en: 'Mama, fuchka just flew in through the window!' },
+  57: { bn: 'গেল গেল গেল! না, যায় নাই। চা দেন।', en: 'Gone, gone, gone! No, still alive. More tea, please.' },
 };
 
-export const MOMENTS: Record<Moment, { files: number[]; /** A more important line cuts off a less important one. */ weight: number; /** Seconds before this moment may speak again. */ rest: number; /** Seconds after the moment itself. */ wait: number }> = {
-  start: { files: [1], weight: 2, rest: 0, wait: 0.4 },
-  horn: { files: [2], weight: 1, rest: 22, wait: 0.25 },
-  kerb: { files: [3], weight: 1, rest: 25, wait: 0.1 },
-  crateLost: { files: [4], weight: 3, rest: 12, wait: 0.15 },
-  knock: { files: [5], weight: 2, rest: 15, wait: 0.35 },
-  perfect: { files: [6], weight: 3, rest: 30, wait: 0.35 },
-  hurry: { files: [7], weight: 4, rest: 25, wait: 0 },
-  rain: { files: [8], weight: 2, rest: 40, wait: 1.1 },
-  over: { files: [9], weight: 5, rest: 0, wait: 0.75 },
+export const MOMENTS: Record<Moment, { by: Speaker; files: number[]; /** A more important line cuts off a less important one. */ weight: number; /** Seconds before this moment may speak again. */ rest: number; /** Seconds after the moment itself. */ wait: number }> = {
+  start: { by: 'driver', files: [1], weight: 2, rest: 0, wait: 0.4 },
+  horn: { by: 'driver', files: [2], weight: 1, rest: 22, wait: 0.25 },
+  kerb: { by: 'driver', files: [3], weight: 1, rest: 25, wait: 0.1 },
+  crateLost: { by: 'driver', files: [4], weight: 3, rest: 12, wait: 0.15 },
+  knock: { by: 'driver', files: [5], weight: 2, rest: 15, wait: 0.35 },
+  perfect: { by: 'driver', files: [6], weight: 3, rest: 30, wait: 0.35 },
+  hurry: { by: 'driver', files: [7], weight: 4, rest: 25, wait: 0 },
+  rain: { by: 'driver', files: [8], weight: 2, rest: 40, wait: 1.1 },
+  over: { by: 'driver', files: [9], weight: 5, rest: 0, wait: 0.75 },
   // A man on the footpath.
-  manScared: { files: [10, 17, 11], weight: 2, rest: 9, wait: 0.05 },
-  manPavement: { files: [12], weight: 2, rest: 25, wait: 0.05 },
-  manDown: { files: [13, 14], weight: 3, rest: 9, wait: 0.7 },
-  manAngry: { files: [15, 16], weight: 2, rest: 9, wait: 0.1 },
+  manScared: { by: 'man', files: [10, 17, 11], weight: 2, rest: 9, wait: 0.05 },
+  manPavement: { by: 'man', files: [12], weight: 2, rest: 25, wait: 0.05 },
+  manDown: { by: 'man', files: [13, 14], weight: 3, rest: 9, wait: 0.7 },
+  manAngry: { by: 'man', files: [15, 16], weight: 2, rest: 9, wait: 0.1 },
+  womanScared: { by: 'apa', files: [18, 25, 19], weight: 2, rest: 9, wait: 0.05 },
+  womanPavement: { by: 'apa', files: [20], weight: 2, rest: 25, wait: 0.05 },
+  womanDown: { by: 'apa', files: [21, 22], weight: 3, rest: 9, wait: 0.7 },
+  womanAngry: { by: 'apa', files: [23], weight: 2, rest: 15, wait: 0.1 },
+  // Just missed. She says it herself; for a man, somebody watches from his tea.
+  womanSafe: { by: 'apa', files: [24], weight: 2, rest: 20, wait: 0 },
+  onlooker: { by: 'onlooker', files: [57], weight: 2, rest: 30, wait: 0 },
+  // Arguments on the road.
+  rickshawHonk: { by: 'puller', files: [52, 53], weight: 2, rest: 10, wait: 0.3 },
+  cngHonk: { by: 'cng', files: [54], weight: 2, rest: 15, wait: 0.3 },
+  fuchkaFlies: { by: 'passenger', files: [55], weight: 3, rest: 20, wait: 1.1 },
+  hornAtBus: { by: 'driver', files: [50, 51], weight: 2, rest: 12, wait: 0.25 },
   // The helper who hangs in the door of the bus.
-  busHonk: { files: [42, 43, 44], weight: 2, rest: 7, wait: 0.3 },
-  busHit: { files: [48], weight: 3, rest: 15, wait: 0.35 },
-  busStands: { files: [46, 47], weight: 1, rest: 20, wait: 0 },
-  busDrives: { files: [45], weight: 1, rest: 45, wait: 0 },
-  busJam: { files: [49], weight: 1, rest: 30, wait: 0 },
+  busHonk: { by: 'helper', files: [42, 43, 44], weight: 2, rest: 7, wait: 0.3 },
+  busHit: { by: 'helper', files: [48], weight: 3, rest: 15, wait: 0.35 },
+  busStands: { by: 'helper', files: [46, 47], weight: 1, rest: 20, wait: 0 },
+  busDrives: { by: 'helper', files: [45], weight: 1, rest: 45, wait: 0 },
+  busJam: { by: 'helper', files: [49], weight: 1, rest: 30, wait: 0 },
 };
 
-/** Small talk (weight 1) also waits until the street has been quiet for this many seconds. */
-const QUIET = 5;
+/** Seconds of quiet that small talk (weight 1) and ordinary lines (weight 2) wait for. Accidents don't wait. */
+const QUIET = [0, 5, 1.5, 0, 0, 0];
 
 /** Decides if a line may be spoken now, so the street is funny and not a radio. */
 export class Mouth {
   private last = new Map<Moment, number>();
   private next = new Map<Moment, number>();
-  private until = -QUIET;
+  private until = -9;
   private weight = 0;
 
   /** The line to speak now, or null. `length` tells how long a line takes in seconds, or 0 if it isn't there. */
@@ -67,7 +107,7 @@ export class Mouth {
     const { files, weight, rest, wait } = MOMENTS[moment], before = this.last.get(moment);
     if (before !== undefined && now - before < rest) return null;
     if (now < this.until && weight <= this.weight) return null;
-    if (weight === 1 && now < this.until + QUIET) return null;
+    if (now < this.until + QUIET[weight] && weight <= this.weight) return null;
     // The jokes take turns, also from one run to the next.
     const turn = this.next.get(moment) ?? 0, file = files[turn % files.length], long = length(file);
     if (!long) return null;
@@ -79,5 +119,5 @@ export class Mouth {
   }
 
   /** A new run starts fresh. */
-  reset() { this.last.clear(); this.until = -QUIET; }
+  reset() { this.last.clear(); this.until = -9; }
 }

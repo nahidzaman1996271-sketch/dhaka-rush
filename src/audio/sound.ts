@@ -1,7 +1,7 @@
 import { clamp } from '../sim/math';
 import { FEEL, type Van } from '../sim/van';
 import { Music } from './music';
-import { LINES, MOMENTS, Mouth, type Moment } from './voices';
+import { LINES, MOMENTS, Mouth, SPEAKERS, type Moment } from './voices';
 
 /** Where a voice comes from: metres away, and -1 for left to 1 for right. */
 export interface Place { far: number; side: number }
@@ -204,12 +204,13 @@ export class Sound {
   say(moment: Moment, place: Place = HERE): { file: number; seconds: number } | null {
     const { ctx } = this;
     if (!ctx || !this.on.sound || !this.on.voices) return null;
-    const file = this.mouth.pick(moment, ctx.currentTime, n => this.lines.get(n)?.duration ?? 0);
+    const { wait, by } = MOMENTS[moment], { pitch } = SPEAKERS[by], file = this.mouth.pick(moment, ctx.currentTime, n => (this.lines.get(n)?.duration ?? 0) / pitch);
     if (file === null) return null;
     this.hush();
-    const line = this.lines.get(file)!, { wait } = MOMENTS[moment];
-    const src = ctx.createBufferSource(), near = ctx.createGain(), pan = ctx.createStereoPanner(), from = ctx.currentTime + wait, to = from + line.duration, { music, out } = { music: this.musicBus.gain, out: this.out.gain };
+    const line = this.lines.get(file)!, long = line.duration / pitch;
+    const src = ctx.createBufferSource(), near = ctx.createGain(), pan = ctx.createStereoPanner(), from = ctx.currentTime + wait, to = from + long, { music, out } = { music: this.musicBus.gain, out: this.out.gain };
     src.buffer = line;
+    src.playbackRate.value = pitch;
     near.gain.value = clamp(1.1 - place.far / 40, 0.3, 1);
     pan.pan.value = clamp(place.side, -1, 1) * 0.6;
     src.connect(near).connect(pan).connect(this.voiceBus);
@@ -219,7 +220,7 @@ export class Sound {
     out.setTargetAtTime(0.36, from, 0.06); out.setTargetAtTime(0.55, to, 0.2);
     if (this.on.music) { music.setTargetAtTime(0.13, from, 0.06); music.setTargetAtTime(0.3, to, 0.3); }
     src.onended = () => { if (this.voice === src) this.voice = null; };
-    return { file, seconds: wait + line.duration + 0.5 };
+    return { file, seconds: wait + long + 0.5 };
   }
 
   /** Stops the speaker in the middle of a word and lets the other sounds come back. */

@@ -10,9 +10,10 @@
 | Falling, lying, getting up, dodging, driving, pedalling, sitting, selling, eating and traffic police movements | Made in code for this game | MIT, as this project |
 | 3D models of the city, van, other vehicles, food carts, birds and trees, textures, van art, icons | Made in code for this game | MIT, as this project |
 | Sounds | Made in code with the Web Audio API | MIT, as this project |
-| The van driver's voice | Nahid Ibn Zaman, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
+| The voices of the van driver, rickshaw puller, CNG driver and passenger, and the man having tea | Nahid Ibn Zaman, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The bus helper's voice | GM Ikfa Afsan, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The street man's voice | Recorded by the team on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
+| The apa's voice | Mahmuda Khanum, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | Letters | Fonts already on the player's computer | not included here |
 | Customers' written lines and characters | Written with Claude Code | MIT, as this project |
 | AI customers (only with a key) | Google Gemini API | Google's terms |
