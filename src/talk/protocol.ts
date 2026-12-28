@@ -10,11 +10,14 @@ export const LONGEST = 140;
 const TONES: Tone[] = ['plain', 'polite', 'joke', 'sad', 'rude'], DOES: Move['does'][] = ['ask', 'take', 'refuse'], ENDS: Outcome[] = ['more', 'last', 'deal', 'bye'];
 const has = <T>(list: readonly T[], x: unknown): x is T => list.includes(x as T);
 
+/** Amounts written in words, right before the word taka. */
+const SPOKEN = /(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand)[\s-]+(?:more |extra )?(taka|tk)\b|(এক|দুই|তিন|চার|পাঁচ|পাচ|ছয়|ছয়|সাত|আট|নয়|নয়|দশ|বিশ|ত্রিশ|চল্লিশ|পঞ্চাশ|ষাট|সত্তর|আশি|নব্বই|শো|শ|হাজার)\s*টাকা/i;
+
 /** A line may only be shown if it is short, has no web link, and names no price of its own. */
 export function goodLine(line: unknown, end: Outcome): line is string {
   if (typeof line !== 'string') return false;
   const rest = line.replaceAll('{price}', '');
-  return line.trim().length > 1 && line.length <= 180 && !/[\d০-৯<>{}\n]|https?:|www\./.test(rest) && (end === 'bye' || line.includes('{price}'));
+  return line.trim().length > 1 && line.length <= 180 && !/[\d০-৯<>{}\n]|https?:|www\./.test(rest) && !SPOKEN.test(rest) && (end === 'bye' || line.includes('{price}'));
 }
 
 /** Never trust what the AI sends: anything odd is dropped, and the written lines take its place. */

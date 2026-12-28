@@ -109,6 +109,25 @@ describe('the server part', () => {
     expect((await talk(question, 'a', { key: 'k' }, open, gemini('words'))).status).toBe(502);
   });
 
+  it('asks the second model when the first one is busy', async () => {
+    const urls: string[] = [];
+    const reply = await talk(question, 'a', { key: 'k' }, open, (async (u: string) => { urls.push(u); return urls.length === 1 ? new Response('', { status: 503 }) : gemini(good)(u); }) as unknown as typeof fetch);
+    expect(reply.status).toBe(200);
+    expect(new Set(urls).size).toBe(2);
+  });
+
+  it('does not wait for a model that hangs', async () => {
+    let calls = 0;
+    const reply = await talk(question, 'a', { key: 'k' }, open, ((u: string) => (++calls === 1 ? new Promise(() => {}) : gemini(good)(u))) as unknown as typeof fetch);
+    expect(reply.status).toBe(200);
+  });
+
+  it('drops amounts written in words, but not harmless numbers', () => {
+    expect(goodLine('{price}, not fifty taka!', 'more')).toBe(false);
+    expect(goodLine('পাঁচ টাকা বেশি? {price} টাকা।', 'more')).toBe(false);
+    expect(goodLine('{price}, and one sweet for you.', 'deal')).toBe(true);
+  });
+
   it('limits one person and everyone together, and forgets after a minute', () => {
     let now = 0;
     const limit = makeLimit(() => now), many = (who: string) => Array.from({ length: 20 }, () => limit(who)).filter(Boolean).length;

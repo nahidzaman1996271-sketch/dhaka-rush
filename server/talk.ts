@@ -1,10 +1,10 @@
 import { CUSTOMERS } from '../src/talk/customers';
-import { LONGEST, readAnswer, type Question } from '../src/talk/protocol';
+import { LONGEST, readAnswer, type Answer, type Question } from '../src/talk/protocol';
 
 /** The small server part. It keeps the AI key secret and limits how often anyone can use it. */
 export interface Keys { key?: string; model?: string }
 export interface Reply { status: number; body: unknown }
-const MODEL = 'gemini-3.5-flash-lite', MINUTE = 60_000;
+const MODEL = 'gemini-3.5-flash-lite', BACKUP = 'gemini-3.1-flash-lite', MINUTE = 60_000, WAIT = 6000, QUIET = 1800;
 /** The free Gemini limit is 15 a minute for everyone together. */
 export const LIMITS = { person: 8, everyone: 14 };
 
@@ -59,18 +59,24 @@ export async function talk(raw: unknown, who: string, keys: Keys, limit: (who: s
   if (!q) return { status: 400, body: { error: 'bad question' } };
   if (!keys.key) return { status: 503, body: { error: 'no key' } };
   if (!limit(who)) return { status: 429, body: { error: 'too many' } };
-  try {
-    const r = await send(`https://generativelanguage.googleapis.com/v1beta/models/${keys.model || MODEL}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.key }, signal: AbortSignal.timeout(5500),
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: prompt(q) }] },
-        contents: [{ role: 'user', parts: [{ text: JSON.stringify({ talk_so_far: q.before, your_offer_now: q.offer, that_was_your_last_price: q.last, driver_says: q.said }) }] }],
-        generationConfig: { maxOutputTokens: 700, temperature: 1, responseMimeType: 'application/json', responseSchema: SHAPE, thinkingConfig: { thinkingLevel: 'minimal' } },
-      }),
-    });
-    if (!r.ok) { console.warn(`Gemini said ${r.status}`); return { status: r.status === 429 ? 429 : 502, body: { error: 'ai failed' } }; }
-    const data = await r.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const answer = readAnswer(JSON.parse(data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? 'null'));
-    return answer ? { status: 200, body: answer } : { status: 502, body: { error: 'odd answer' } };
-  } catch (error) { console.warn('Gemini failed:', error instanceof Error ? error.name : 'unknown'); return { status: 502, body: { error: 'ai failed' } }; }
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: prompt(q) }] },
+    contents: [{ role: 'user', parts: [{ text: JSON.stringify({ talk_so_far: q.before, your_offer_now: q.offer, that_was_your_last_price: q.last, driver_says: q.said }) }] }],
+    generationConfig: { maxOutputTokens: 700, temperature: 1, responseMimeType: 'application/json', responseSchema: SHAPE, thinkingConfig: { thinkingLevel: 'minimal' } },
+  });
+  let status = 502;
+  const ask = async (model: string): Promise<Answer> => {
+    try {
+      const r = await send(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.key! }, signal: AbortSignal.timeout(WAIT), body });
+      if (r.status === 429) status = 429;
+      if (!r.ok) throw new Error(`said ${r.status}`);
+      const data = await r.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      const answer = readAnswer(JSON.parse(data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('') ?? 'null'));
+      if (!answer) throw new Error('gave an odd answer');
+      return answer;
+    } catch (error) { console.warn(model, error instanceof Error ? error.message : 'failed'); throw error; }
+  };
+  // The second model starts when the first one fails or is quiet for too long. The first good answer wins.
+  const first = ask(keys.model || MODEL), quiet = new Promise<void>(go => { const t = setTimeout(go, QUIET); first.then(() => clearTimeout(t), () => { clearTimeout(t); go(); }); });
+  try { return { status: 200, body: await Promise.any([first, quiet.then(() => ask(BACKUP))]) }; } catch { return { status, body: { error: 'ai failed' } }; }
 }

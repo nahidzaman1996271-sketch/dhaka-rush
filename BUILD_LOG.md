@@ -31,8 +31,9 @@
 - 46 checks pass, 20 of them robot runs in 20 cities.
 - The team lead played it and likes the driving and drifting, so that stays as it is.
 - Added bargaining. Eight customers, two languages, 1 to 4 for quick answers or your own words. The van and the clock wait while you talk. If you walk away, you get a poorly paid plain load.
-- The AI part is written and tested with made-up AI replies. It has not talked to the real Gemini yet, because this project has no key.
+- The AI part is written and tested with made-up AI replies. At first it could not talk to the real Gemini, because this project had no key.
 - Fixed on the way: the customers had each other's bodies (the list was read backwards), said yes too fast, and letters typed in the box would have worked as game keys.
 - The development server was watching the test browser's files and reloaded the game again and again. It needed a restart to read its new settings.
 - Added clouds that come and go, and 264 pigeons and crows: on roads, in parks, on roofs and circling in the sky. They fly up when something comes close.
-- 75 checks pass, 20 of them robot runs that also bargain.
+- 78 checks pass, 20 of them robot runs that also bargain.
+- Tried the real Gemini, with the key of our KrishiDak project for now. It understood "ten more" and "ponchash", and a player who ordered it to pay 9999 got nothing. Google was busy or slow several times, so a second model now starts if the first is quiet for 1.8 seconds. Lines with an amount in words are thrown away too.
