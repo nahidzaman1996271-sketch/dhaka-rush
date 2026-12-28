@@ -18,3 +18,5 @@ android/app/build/
 *.jks
 *.apk
 dist-netlify/
+# Drafts for the hackathon form
+docs/submission/

@@ -12,6 +12,8 @@ Made for the Starfield Labs Ultimate AI Game Hackathon by Nahid Ibn Zaman and fr
 
 **https://dhaka-rush.netlify.app** (free, no account, on a computer or a phone)
 
+The AI customers are switched on there. If many people play at once, some get the written lines for a moment.
+
 ## Play on Android
 
 Download [Dhaka-Rush.apk](https://github.com/nahidzaman1996271-sketch/dhaka-rush/releases/latest/download/Dhaka-Rush.apk) (5 MB, Android 9 or newer) and open it on your phone. Android asks if you trust apps from outside the Play Store. The game needs no internet. In this version customers use their written lines, not the AI.
