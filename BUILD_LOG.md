@@ -64,3 +64,4 @@
 - The website now has its own Gemini key. Tried on the live site: five customers in English and Bangla, the city's next event and both newspapers all answered in 2 to 4 seconds. In a real run Hafiz Uncle agreed to the ৳85 that was typed.
 - Fixed while filming: a customer heard "20 taka more" as a price of 20, so the deal closed at once. It now means 20 on top of the offer, in English, Bangla and Bangla in English letters. 135 checks pass.
 - Made an 82 second film with HyperFrames (edit, titles and subtitles written by Claude Code). Every picture is filmed from the real game, played by scripts at a steady 30 pictures a second, sometimes with a film camera and staged scenes. The customer's answers and the newspaper in it came from the real Gemini; the newspaper is about a run a robot driver really played.
+- Submitted to the Ultimate AI Game Hackathon on 2026-12-29.
