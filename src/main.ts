@@ -15,7 +15,7 @@ import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
 import { GaragePanel, loadGarage, saveGarage } from './ui/garagePanel';
 import { LINES, MOMENTS, SPEAKERS, type Moment } from './audio/voices';
-import type { Vehicle, VehicleKind } from './sim/traffic';
+import { goes, type Vehicle, type VehicleKind } from './sim/traffic';
 import { isMan, type Walker } from './sim/walkers';
 import { groundAt } from './sim/city';
 import { TalkPanel } from './ui/talkPanel';
@@ -283,6 +283,8 @@ class Game {
         if (who.fall === 'no') this.say(isMan(who) ? 'onlooker' : 'womanSafe', who);
       }
       if (this.run.timeLeft < 10 && !this.run.free) this.say('hurry');
+      const officer = this.policeman();
+      if (officer) this.say('police', officer);
       this.busLife();
     }
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
@@ -338,6 +340,13 @@ class Game {
     let who: Vehicle | null = null, far = Infinity;
     for (const v of traffic.vehicles) { const d = Math.hypot(v.x - van.x, v.z - van.z); if (v.kind === kind && d < far) { who = v; far = d; } }
     return who && { who, far };
+  }
+
+  /** The officer whose signal you are ignoring right now. */
+  private policeman() {
+    const { van, traffic, police } = this.run, axis = Math.abs(Math.cos(van.heading)) > 0.7 ? 0 : 1;
+    if (Math.abs(van.forward) < 4) return null;
+    return police.find((w, n) => w.fall === 'no' && Math.hypot(w.x - van.x, w.z - van.z) < 11 && goes(traffic, traffic.police[n]) !== axis) ?? null;
   }
 
   /** The helper calls for passengers whether you listen or not. */

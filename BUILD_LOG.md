@@ -54,3 +54,4 @@
 - The man on the street speaks: lines 10 to 17, recorded by the team. Only men say them; women on the street stay without words until the apa's lines are recorded.
 - Fixed: with a bus right behind the van, the camera sat inside the bus. It now moves closer, and rises over the roof when the bus is on the bumper. A new check tries 51 positions. 108 checks pass.
 - The apa speaks: lines 18 to 25 by Mahmuda. Nahid recorded the road arguments, 50 to 55 and 57; line 56 (traffic police) is not in the recording. Nahid's voice plays several people, each a little higher or lower. People who jump away in time get a word too. A robot run of 38 seconds had 4 shouts. 108 checks pass.
+- The traffic police shout with GM Ikfa Afsan's voice, a little deeper, when the van ignores their signal. The words are cut from his line 43; the two real police lines (39 and 56) are not recorded yet.

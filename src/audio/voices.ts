@@ -1,5 +1,5 @@
 /** What people shout, and when. The numbers are those of voices/script.txt and of the files in public/voices. */
-export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'womanScared' | 'womanPavement' | 'womanDown' | 'womanAngry' | 'womanSafe' | 'onlooker' | 'rickshawHonk' | 'cngHonk' | 'fuchkaFlies' | 'hornAtBus' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
+export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'womanScared' | 'womanPavement' | 'womanDown' | 'womanAngry' | 'womanSafe' | 'onlooker' | 'rickshawHonk' | 'cngHonk' | 'fuchkaFlies' | 'hornAtBus' | 'police' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
 
 /** Whose words they are, for the caption. The driver needs no name. `pitch` lets one voice play several people. */
 export const SPEAKERS = {
@@ -10,6 +10,7 @@ export const SPEAKERS = {
   puller: { en: 'Rickshaw puller: ', bn: 'রিকশাওয়ালা: ', pitch: 0.93 },
   cng: { en: 'CNG driver: ', bn: 'সিএনজি চালক: ', pitch: 1.06 },
   passenger: { en: 'CNG passenger: ', bn: 'সিএনজির যাত্রী: ', pitch: 1.1 },
+  police: { en: 'Traffic police: ', bn: 'ট্রাফিক পুলিশ: ', pitch: 0.92 },
   onlooker: { en: 'Man having tea: ', bn: 'চায়ের দোকান থেকে: ', pitch: 0.9 },
 } as const;
 export type Speaker = keyof typeof SPEAKERS;
@@ -55,6 +56,7 @@ export const LINES: Record<number, { bn: string; en: string }> = {
   54: { bn: 'ওই ভ্যান, লাইনে থাকো! লাইন কোনটা, সেইটা আমিও জানি না!', en: 'Hey, van, stay in your lane! Which lane? I have no idea either!' },
   55: { bn: 'মামা, জানালা দিয়ে ফুচকা ঢুকে গেছে!', en: 'Mama, fuchka just flew in through the window!' },
   57: { bn: 'গেল গেল গেল! না, যায় নাই। চা দেন।', en: 'Gone, gone, gone! No, still alive. More tea, please.' },
+  58: { bn: 'ওই ভ্যান, বামে চাপ!', en: 'Hey, van! Squeeze left!' },
 };
 
 export const MOMENTS: Record<Moment, { by: Speaker; files: number[]; /** A more important line cuts off a less important one. */ weight: number; /** Seconds before this moment may speak again. */ rest: number; /** Seconds after the moment itself. */ wait: number }> = {
@@ -84,6 +86,8 @@ export const MOMENTS: Record<Moment, { by: Speaker; files: number[]; /** A more 
   cngHonk: { by: 'cng', files: [54], weight: 2, rest: 15, wait: 0.3 },
   fuchkaFlies: { by: 'passenger', files: [55], weight: 3, rest: 20, wait: 1.1 },
   hornAtBus: { by: 'driver', files: [50, 51], weight: 2, rest: 12, wait: 0.25 },
+  // You drive on while the officer holds your road back.
+  police: { by: 'police', files: [58], weight: 2, rest: 14, wait: 0.05 },
   // The helper who hangs in the door of the bus.
   busHonk: { by: 'helper', files: [42, 43, 44], weight: 2, rest: 7, wait: 0.3 },
   busHit: { by: 'helper', files: [48], weight: 3, rest: 15, wait: 0.35 },
