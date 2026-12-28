@@ -4,6 +4,7 @@
 
 reads lines 1 to 9 of voices/script.txt, spoken in that order, and writes public/voices/1.mp3 to 9.mp3.
 The longest pauses are taken as the breaks between lines, so leave a longer pause there than inside a line.
+If that fails, say how many spoken parts each line has:  python tools/voices.py voices/raw/F.m4a 42 49 2,2,3,2,1,2,2,2
 """
 import subprocess, sys
 import numpy as np
@@ -31,8 +32,12 @@ parts = [p for p in joined if p[1] - p[0] > 15]  # shorter bits are clicks and b
 count = last - first + 1
 pauses = sorted(range(1, len(parts)), key=lambda n: parts[n][0] - parts[n - 1][1], reverse=True)
 breaks = sorted(pauses[:count - 1])
+if len(sys.argv) > 4:
+    sizes = [int(n) for n in sys.argv[4].split(',')]
+    if len(sizes) != count or sum(sizes) != len(parts): sys.exit(f'{len(parts)} parts for {count} lines, but got {sizes}')
+    breaks = [int(n) for n in np.cumsum(sizes)[:-1]]
 if len(breaks) < count - 1: sys.exit(f'found only {len(breaks) + 1} lines, wanted {count}')
-if len(pauses) > count - 1:
+if len(sys.argv) < 5 and len(pauses) > count - 1:
     gap = lambda n: (parts[n][0] - parts[n - 1][1]) / 100
     print(f'shortest pause between lines {gap(pauses[count - 2]):.2f} s, longest inside a line {gap(pauses[count - 1]):.2f} s')
 

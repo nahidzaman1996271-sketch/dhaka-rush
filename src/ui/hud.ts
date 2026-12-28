@@ -118,7 +118,7 @@ export class Hud {
     c.strokeText('N', px, py); c.fillText('N', px, py);
   }
 
-  /** What the driver says, for players who can't hear it or don't know Bangla. */
+  /** What somebody says, for players who can't hear it or don't know Bangla. */
   caption(text: string, seconds: number) {
     $('caption').textContent = text;
     $('caption').classList.toggle('on', seconds > 0);

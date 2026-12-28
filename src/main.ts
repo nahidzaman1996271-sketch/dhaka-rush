@@ -14,7 +14,8 @@ import { ADVICE, FLASHES, PAPER, writtenPaper } from './news/lines';
 import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
 import { GaragePanel, loadGarage, saveGarage } from './ui/garagePanel';
-import { SHOUTS, type Moment } from './audio/voices';
+import { LINES, type Moment } from './audio/voices';
+import type { Vehicle } from './sim/traffic';
 import { TalkPanel } from './ui/talkPanel';
 import { Birds } from './view/birds';
 import { ChaseCamera } from './view/chase';
@@ -272,6 +273,7 @@ class Game {
     if (playing && this.state === 'play' && !this.run.talk) {
       if (controls.horn) this.say('horn');
       if (this.run.timeLeft < 10 && !this.run.free) this.say('hurry');
+      this.busLife();
     }
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
     if (this.photoDue && this.time > this.photoDue.at) { this.photoRank = this.photoDue.rank; this.photoDue = null; this.stage.photo(this.photo); }
@@ -303,10 +305,25 @@ class Game {
     this.flash = answer.line ? { event: answer.event, line: answer.line } : null;
   }
 
-  /** The driver shouts something, if the moment is right. */
-  private say(moment: Moment) {
-    const seconds = this.sound.say(moment);
-    if (seconds) this.hud.caption(SHOUTS[moment][this.settings.language], seconds);
+  /** Somebody shouts something, if the moment is right. Without a `bus` it is the driver. */
+  private say(moment: Moment, bus?: Vehicle) {
+    const { van } = this.run, { language } = this.settings, dx = bus ? bus.x - van.x : 0, dz = bus ? bus.z - van.z : 0, far = Math.hypot(dx, dz);
+    // Seen from the van, +x is on the left when it looks along +z.
+    const said = this.sound.say(moment, { far, side: far > 1 ? -(dx * Math.cos(van.heading) - dz * Math.sin(van.heading)) / far : 0 });
+    if (said) this.hud.caption(`${bus ? (language === 'bn' ? 'হেলপার: ' : 'Bus helper: ') : ''}${LINES[said.file][language]}`, said.seconds);
+  }
+
+  private nearestBus() {
+    const { van, traffic } = this.run;
+    let best: Vehicle | null = null, far = Infinity;
+    for (const v of traffic.vehicles) { const d = Math.hypot(v.x - van.x, v.z - van.z); if (v.kind === 'bus' && d < far) { best = v; far = d; } }
+    return best && { bus: best, far };
+  }
+
+  /** The helper calls for passengers whether you listen or not. */
+  private busLife() {
+    const near = this.nearestBus();
+    if (near && near.far < 17) this.say(near.bus.held ? 'busJam' : near.bus.speed < 0.6 ? 'busStands' : 'busDrives', near.bus);
   }
 
   private keepPhoto(rank: number, after = 0.35) { if (rank > this.photoRank && rank > (this.photoDue?.rank ?? 0)) this.photoDue = { at: this.time + after, rank }; }
@@ -345,10 +362,18 @@ class Game {
       }
       this.panel.open(this.run);
     }
-    if (e.type === 'hit') this.sound.hit(e.force);
+    if (e.type === 'hit') {
+      this.sound.hit(e.force);
+      const near = this.nearestBus();
+      if (near && near.far < 6.5) this.say('busHit', near.bus);
+    }
     if (e.type === 'smash') this.sound.smash();
     if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); if (e.force > 5) this.say('kerb'); }
-    if (e.type === 'honk') this.sound.honk(e.kind, e.far);
+    if (e.type === 'honk') {
+      this.sound.honk(e.kind, e.far);
+      const near = e.kind === 'bus' && this.nearestBus();
+      if (near && near.far < 24) this.say('busHonk', near.bus);
+    }
     if (e.type === 'tipped') { this.sound.smash(); this.sound.hit(e.force); }
     if (e.type === 'crateLost') { this.sound.crateLost(); this.hud.note(e.left ? 'A crate fell off!' : 'No crates left. Get to the next stop to load more'); }
     if (e.type === 'crateLost') { this.hud.pop('crates'); this.say('crateLost'); }

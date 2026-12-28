@@ -1,7 +1,11 @@
 import { clamp } from '../sim/math';
 import { FEEL, type Van } from '../sim/van';
 import { Music } from './music';
-import { Mouth, SHOUTS, type Moment } from './voices';
+import { LINES, MOMENTS, Mouth, type Moment } from './voices';
+
+/** Where a voice comes from: metres away, and -1 for left to 1 for right. */
+export interface Place { far: number; side: number }
+const HERE: Place = { far: 0, side: 0 };
 
 /** All sound is made here with the Web Audio API. Only the voices are recordings. */
 export class Sound {
@@ -47,7 +51,7 @@ export class Sound {
     this.voiceBus.gain.value = 0.95;
     this.voiceBus.connect(this.master);
     this.out.connect(this.master); this.musicBus.connect(this.master);
-    for (const { file } of Object.values(SHOUTS)) void this.load(file);
+    for (const file of Object.keys(LINES)) void this.load(Number(file));
     // Three quarters leaves room, so the loudest moment stays under the usual limit for games (-1 dB).
     const room = ctx.createGain();
     room.gain.value = 0.75;
@@ -196,24 +200,29 @@ export class Sound {
     } catch { /* the game works without voices */ }
   }
 
-  /** The driver says something. Tells how long the caption should stay, or 0 if the driver keeps quiet. */
-  say(moment: Moment): number {
-    const { ctx } = this, { file, wait } = SHOUTS[moment], line = this.lines.get(file);
-    if (!ctx || !line || !this.on.sound || !this.on.voices || !this.mouth.may(moment, ctx.currentTime, line.duration)) return 0;
+  /** Somebody says something. Gives back the line and how long its caption should stay, or null if nobody speaks. */
+  say(moment: Moment, place: Place = HERE): { file: number; seconds: number } | null {
+    const { ctx } = this;
+    if (!ctx || !this.on.sound || !this.on.voices) return null;
+    const file = this.mouth.pick(moment, ctx.currentTime, n => this.lines.get(n)?.duration ?? 0);
+    if (file === null) return null;
     this.hush();
-    const src = ctx.createBufferSource(), from = ctx.currentTime + wait, to = from + line.duration, { music, out } = { music: this.musicBus.gain, out: this.out.gain };
+    const line = this.lines.get(file)!, { wait } = MOMENTS[moment];
+    const src = ctx.createBufferSource(), near = ctx.createGain(), pan = ctx.createStereoPanner(), from = ctx.currentTime + wait, to = from + line.duration, { music, out } = { music: this.musicBus.gain, out: this.out.gain };
     src.buffer = line;
-    src.connect(this.voiceBus);
+    near.gain.value = clamp(1.1 - place.far / 40, 0.3, 1);
+    pan.pan.value = clamp(place.side, -1, 1) * 0.6;
+    src.connect(near).connect(pan).connect(this.voiceBus);
     src.start(from);
     this.voice = src;
-    // Everything else steps back while the driver speaks.
+    // Everything else steps back while somebody speaks.
     out.setTargetAtTime(0.36, from, 0.06); out.setTargetAtTime(0.55, to, 0.2);
     if (this.on.music) { music.setTargetAtTime(0.13, from, 0.06); music.setTargetAtTime(0.3, to, 0.3); }
     src.onended = () => { if (this.voice === src) this.voice = null; };
-    return wait + line.duration + 0.5;
+    return { file, seconds: wait + line.duration + 0.5 };
   }
 
-  /** Stops the driver in the middle of a word and lets the other sounds come back. */
+  /** Stops the speaker in the middle of a word and lets the other sounds come back. */
   hush() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
