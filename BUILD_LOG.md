@@ -49,4 +49,4 @@
 
 - Wrote 41 original Bangla street lines (Claude Code) for the team to record on a phone, in `voices/script.txt`. No lines are taken from films or other games. Nothing is recorded yet.
 - Added 16 more road lines (57 in all). The bus helper's "ওই প্লাস্টিক, বামে চাপ" is Nahid's idea, a common street shout in Dhaka.
-- The van driver speaks: 9 lines recorded by the team, cut and levelled by `tools/voices.py` (written by Claude Code). Music and motor step back while the driver speaks, a caption translates, and the voice can be switched off. Lines were matched to the script by their order and pauses, not by speech recognition. 105 checks pass.
+- The van driver speaks: 9 lines recorded by Nahid, cut and levelled by `tools/voices.py` (written by Claude Code). Music and motor step back while the driver speaks, a caption translates, and the voice can be switched off. Lines were matched to the script by their order and pauses, not by speech recognition. 105 checks pass.
