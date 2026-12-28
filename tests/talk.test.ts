@@ -75,6 +75,10 @@ describe('understanding without AI', () => {
     ['ok deal', 'take', null, 'plain'], ['ঠিক আছে', 'take', null, 'plain'], ['raji', 'take', null, 'plain'], ['not ok', 'ask', null, 'plain'],
     ['no thanks', 'refuse', null, 'plain'], ['যাব না', 'refuse', null, 'plain'], ['you are a thief', 'ask', null, 'rude'], ['ok 90', 'ask', 90, 'plain'],
   ])('%s', (text, does, ask, tone) => { expect(understand(text)).toEqual({ does, ask, tone }); });
+  it.each([
+    ['mama, amar van e AC ase! 20 taka beshi den', 85], ['20 more please', 85], ['Give me 15 tk extra', 80], ['aro 10 taka den', 75], ['আরও ২০ টাকা দেন', 85], ['২০ টাকা বেশি দেন', 85], ['+20', 85],
+    ['100 taka, no more', 100], ['100 taka beshi na', 100], ['I need more, 90 taka', 90], ['80 taka', 80],
+  ])('hears "%s" as %i when the offer is 65', (text, ask) => { expect(understand(text, 65).ask).toBe(ask); });
   it('finds no price where there is none', () => { expect(findPrice('hello uncle')).toBeNull(); });
 });
 

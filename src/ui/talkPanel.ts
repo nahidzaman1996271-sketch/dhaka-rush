@@ -94,7 +94,7 @@ export class TalkPanel {
     const ai = await askAi({ customer: this.who.id, language: this.language, offer: talk.offer, last: talk.state === 'last', said, before: this.before.slice(-6) });
     if (visit !== this.visit) return;
     this.waiting = false;
-    const simple = understand(said);
+    const simple = understand(said, talk.offer);
     // Digits in the text are certain, so they win over what the AI heard.
     const move: Move = ai ? { does: simple.ask !== null ? 'ask' : ai.does, ask: simple.ask ?? ai.ask, tone: ai.tone } : simple;
     this.play(move, said, ai?.lines);

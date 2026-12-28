@@ -26,3 +26,7 @@
 The shop names and the bus company are invented. The city is not a real map.
 
 A short video about making a flat 3D game look more real gave us a list of techniques to try (bumpy surfaces, sky light, haze, film colours). A second one, about turning a flat game into a film-like one, did the same for people (real proportions, jointed limbs, layered cloth). A third one, about making a flying game film-like, gave us rooms behind windows, blue distance, mixed grass and soil, and rippling water. No picture, model or code was taken from any of them.
+
+## The film
+
+Put together with HyperFrames. Music, street sounds and voices come from the game. The swish between chapters, the key presses and the click are free Pixabay effects. Fonts: Inter and Noto Sans Bengali (SIL Open Font License).
