@@ -29,7 +29,7 @@
   <h1 lang="bn">ঢাকা রাশ</h1>
   <p class="en">Dhaka Rush</p>
   <p>Deliver the crates before time runs out, then bargain for the next load. The city has plans too: rain, traffic jams and weddings. Swing the van from side to side and crates fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking.</p>
-  <div class="row"><button id="start">Start deliveries</button><button id="free" class="quiet">Free drive</button></div>
+  <div class="row"><button id="start">Start deliveries</button><button id="free" class="quiet">Free drive</button><button class="quiet garage-door">Garage</button></div>
   <p class="small">Free drive has no timer. Go wherever you like, and deliver only if you want to.</p>
   <dl><div><dt>W A S D</dt><dd>or arrows, to drive</dd></div><div><dt>Space</dt><dd>hand brake, to slide</dd></div><div><dt>H</dt><dd>horn, so people jump aside</dd></div><div><dt>N</dt><dd>day or night</dd></div><div><dt>R</dt><dd>start again</dd></div><div><dt>Esc</dt><dd>pause and settings</dd></div></dl>
 </section>
@@ -44,11 +44,18 @@
   <button id="finish" class="quiet">Finish and read the paper</button>
   <div class="row"><button id="restart" class="quiet">Start again</button><button id="menu" class="quiet">Main menu</button></div>
 </section>
+<section class="card garage">
+  <p class="en">Garage</p>
+  <h1 id="wallet">৳0</h1>
+  <p class="small">What you earn is saved here, after every run.</p>
+  <ul id="parts"></ul>
+  <div class="row"><button id="garage-start">Start deliveries</button><button id="garage-back" class="quiet">Main menu</button></div>
+</section>
 <section class="card over">
   <p class="en" id="over-why">Time's up. You earned</p>
   <h1 id="earned">৳0</h1>
   <p id="summary"></p>
-  <button id="again">Drive again</button>
+  <div class="row"><button id="again">Drive again</button><button class="quiet garage-door">Garage</button></div>
   <article class="paper" aria-live="polite">
     <header><b id="paper-name"></b><span id="paper-under"></span></header>
     <h2 id="paper-headline"></h2>

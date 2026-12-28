@@ -20,8 +20,6 @@ export const CITY = {
   /** Nothing new starts with less time than this on the clock. */
   mercy: 14,
   lasts: { rain: [24, 34], jam: [32, 45], wedding: [40, 40], calm: [8, 8] } as Record<Happening, readonly [light: number, heavy: number]>,
-  /** Part of the grip that is left on a completely wet road. */
-  wetGrip: 0.62,
   /** Extra pay for crates delivered in the rain. */
   rainTip: 15,
   /** Passing a wedding slowly: how near, how slow (km/h), for how long, and what you get. */

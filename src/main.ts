@@ -13,6 +13,7 @@ import { askPaper, askPlan, factsOf } from './news/ask';
 import { ADVICE, FLASHES, PAPER, writtenPaper } from './news/lines';
 import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
+import { GaragePanel, loadGarage, saveGarage } from './ui/garagePanel';
 import { TalkPanel } from './ui/talkPanel';
 import { Birds } from './view/birds';
 import { ChaseCamera } from './view/chase';
@@ -69,7 +70,12 @@ class Game {
     },
     language: language => this.setLanguage(language),
   }, this.settings.language);
-  private state: 'title' | 'play' | 'pause' | 'over' = 'title';
+  /** Money and parts that stay after a run. */
+  private garage = loadGarage();
+  private shop = new GaragePanel(() => this.garage, garage => { this.garage = garage; saveGarage(garage); this.sound.fit(); this.park(); });
+  /** The run whose money is already in the garage. */
+  private banked: Run | null = null;
+  private state: 'title' | 'play' | 'pause' | 'over' | 'garage' = 'title';
   /** A heavy crash stops the action for a moment. The camera and the menus keep going. */
   private frozenUntil = 0;
   private lastShout = 0;
@@ -98,6 +104,11 @@ class Game {
     press('free', () => this.play(true));
     for (const id of ['again', 'restart']) press(id, () => this.play(this.run.free));
     press('menu', () => this.menu());
+    for (const door of document.querySelectorAll<HTMLElement>('.garage-door')) door.onclick = () => this.openGarage();
+    press('garage-start', () => this.play());
+    press('garage-back', () => this.menu());
+    // Closing the page in the middle of a run doesn't lose the money.
+    addEventListener('pagehide', () => this.bank());
     press('finish', () => { this.sound.resume(); this.finish(); });
     const sky = document.getElementById('set-sky') as HTMLSelectElement;
     sky.onchange = () => { this.settings.sky = sky.value as Settings['sky']; saveSettings(this.settings); };
@@ -122,7 +133,9 @@ class Game {
 
   private begin(free = false) {
     this.panel.close();
-    this.run = new Run(1 + Math.floor(Math.random() * 1e6), this.city, free);
+    this.bank();
+    this.run = new Run(1 + Math.floor(Math.random() * 1e6), this.city, free, this.garage.parts);
+    this.vanView.fit(this.garage.parts);
     this.robot = null;
     if (this.propsView) for (const old of [this.propsView.root, this.peopleView.root, this.vehicles.root]) this.stage.scene.remove(old);
     if (this.propsView) { release(this.propsView.root); release(this.vehicles.root); this.peopleView.dispose(); }
@@ -138,6 +151,24 @@ class Game {
     this.hud.hideNews();
     document.body.toggleAttribute('data-free', free);
     this.before = { ...this.run.van };
+  }
+
+  /** Puts the money of a run you drove yourself in the garage, once. */
+  private bank() {
+    const { run } = this;
+    if (!run || run === this.banked || (this.state !== 'play' && this.state !== 'pause')) return;
+    this.banked = run;
+    if (run.taka) { this.garage = { ...this.garage, taka: this.garage.taka + run.taka }; saveGarage(this.garage); }
+  }
+
+  /** The van stands still at the side of the road, with everything on it that you own. */
+  private park() { this.begin(true); this.shop.draw(); }
+
+  private openGarage() {
+    this.sound.start();
+    this.state = 'garage';
+    this.park();
+    this.hud.screen('garage');
   }
 
   private applySettings() {
@@ -190,6 +221,7 @@ class Game {
     if (code === 'KeyM') { this.settings.sound = !this.settings.sound; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sound ? 'Sound on' : 'Sound off'); }
     if (code === 'KeyN' && this.state !== 'pause') { this.settings.sky = this.stage.night > 0.5 ? 'day' : 'night'; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sky === 'day' ? 'Day' : 'Night'); }
     if (code === 'KeyR' && this.state === 'play') this.play(this.run.free);
+    if (code === 'Escape' && this.state === 'garage') { this.menu(); return; }
     if (code === 'Escape' || code === 'KeyP') this.pause(this.state === 'play');
     if (code === 'Enter' && document.activeElement === document.body && (this.state === 'title' || (this.state === 'over' && this.time - this.overAt > 0.8))) this.play();
   }
@@ -230,7 +262,8 @@ class Game {
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
     if (Math.abs(van.forward) > 7 && Math.random() < dt * (22 + this.run.director.wet * 50)) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
     this.dust.update(dt, this.stage.camera.quaternion);
-    this.chase.update(van, x, z, heading, this.city.solids, this.time, dt, this.state === 'play' && !!this.run.talk);
+    if (this.state === 'garage') this.chase.show(van, this.time);
+    else this.chase.update(van, x, z, heading, this.city.solids, this.time, dt, this.state === 'play' && !!this.run.talk);
     this.sound.update(van, this.run.talk ? 0 : controls.drive, controls.horn, this.state === 'play', !this.run.talk && this.run.timeLeft < 10, dt);
     this.hud.update(this.run, dt);
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
@@ -346,14 +379,16 @@ class Game {
   }
 
   private finish() {
+    this.bank();
     this.state = 'over';
     this.overAt = this.time;
     this.sound.over();
     let best = 0;
     try { best = Number(localStorage.getItem(BEST)) || 0; } catch { /* private window: no saved best */ }
-    const isBest = this.run.taka > best;
+    // Without a clock you can earn as much as you like, so a free drive sets no record.
+    const isBest = !this.run.free && this.run.taka > best;
     if (isBest) try { localStorage.setItem(BEST, String(this.run.taka)); } catch { /* same */ }
-    this.hud.result(this.run, Math.max(best, this.run.taka), isBest);
+    this.hud.result(this.run, isBest ? this.run.taka : best, isBest);
     document.getElementById('over-why')!.textContent = this.run.free ? 'End of the drive. You earned' : 'Time\'s up. You earned';
     this.hud.hideNews();
     this.hud.screen('over');

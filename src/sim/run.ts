@@ -7,6 +7,7 @@ import { clamp, distance, pick, seeded, type Random } from './math';
 import { newProp, stepProps, type Prop } from './props';
 import { goes, makeTraffic, stepTraffic, type Traffic, type Vehicle, type VehicleKind } from './traffic';
 import { knock, makeCrew, makeParty, makePolice, makeRiders, makeWalkers, stepWalkers, unseat, type Walker } from './walkers';
+import { NO_PARTS, type Parts } from './upgrades';
 import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
 
 export const STEP = 1 / 60;
@@ -85,13 +86,13 @@ export class Run {
   private random: Random;
 
   /** In a free drive the clock never runs out. */
-  constructor(readonly seed: number, city = makeCity(seed), readonly free = false) {
+  constructor(readonly seed: number, city = makeCity(seed), readonly free = false, parts: Parts = NO_PARTS) {
     this.city = city;
     this.random = seeded(seed + 1);
     this.props = city.props.map(newProp);
     this.carts = city.stalls.map(newCart);
     this.crew = makeCrew(this.carts);
-    this.van = newVan({ x: roadAt(2) + 3, z: crossing(14).z + 12 }, 0);
+    this.van = newVan({ x: roadAt(2) + 3, z: crossing(14).z + 12 }, 0, parts);
     this.traffic = makeTraffic(seeded(seed + 77), this.van);
     this.police = makePolice(this.traffic);
     this.roadPeople = [...makeRiders(this.traffic), ...this.police];
@@ -117,7 +118,7 @@ export class Run {
     if (this.over) return [];
     const events: GameEvent[] = [], waits = !!this.talk, { director } = this;
     if (waits) controls = PARKED;
-    if (stepVan(this.van, controls, this.city.solids, STEP, 1 - (1 - CITY.wetGrip) * director.wet)) {
+    if (stepVan(this.van, controls, this.city.solids, STEP, director.wet)) {
       this.dropCrate();
       this.tally.lost++;
       events.push({ type: 'crateLost', left: this.van.crates });

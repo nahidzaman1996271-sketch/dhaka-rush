@@ -6,6 +6,8 @@ import { Driver } from './driver';
 import { flat, part } from './parts';
 import { painted } from './street';
 import { bumps } from './surfaces';
+import { EFFECT, type Parts } from '../sim/upgrades';
+import { VanParts } from './vanParts';
 import { planks, soft, vanArt, vanPlate } from './textures';
 
 const WHEEL = 0.44;
@@ -50,10 +52,15 @@ export class VanView {
   private fork = new Group();
   private cargo = new Group();
   private wheels: Group[] = [];
+  private rubbers: { wheel: Group; plain: Mesh }[] = [];
+  private parts: VanParts;
   private crates: Group[] = [];
 
   private driver = new Driver();
   private popped = 1;
+
+  /** Puts the bought parts on. */
+  fit(parts: Parts) { this.parts.fit(parts); }
 
   /** New crates land with a small bounce. */
   pop() { this.popped = 0; }
@@ -100,6 +107,7 @@ export class VanView {
       this.crates.push(crate);
       this.cargo.add(crate);
     }
+    this.parts = new VanParts(body, this.rubbers, WHEEL);
     // Shade under the van, where the sky can't reach.
     const under = new Mesh(new PlaneGeometry(2.5, 4.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: soft(), color: '#0d0b0c', transparent: true, opacity: 0.75, depthWrite: false }));
     under.position.set(0, 0.025, -0.15);
@@ -201,7 +209,7 @@ export class VanView {
     for (let n = 0; n < 28; n++) { const s = n % 2 ? 1 : -1, a = (n / 28) * Math.PI * 2, b = a + (n % 4 < 2 ? 0.85 : -0.85); steel.bar('#d5d8d8', [Math.cos(b) * 0.06, Math.sin(b) * 0.06, s * 0.045], [Math.cos(a) * (r - 0.05), Math.sin(a) * (r - 0.05), 0], 0.0042, 3); }
     // Coloured beads slide on some spokes.
     for (let n = 0; n < 7; n++) { const a = (n / 7) * Math.PI * 2; steel.ball([LOOK.vanRed, LOOK.vanYellow, '#2f8a63'][n % 3], 0.018, [Math.cos(a) * 0.23, Math.sin(a) * 0.23, 0]); }
-    for (const [kit, look] of [[rubber, painted(0.85)], [steel, painted(0.3, 0.7)]] as const) { const m = new Mesh(kit.build(), look); m.castShadow = true; wheel.add(m); }
+    for (const [kit, look] of [[rubber, painted(0.85)], [steel, painted(0.3, 0.7)]] as const) { const m = new Mesh(kit.build(), look); m.castShadow = true; wheel.add(m); if (kit === rubber) this.rubbers.push({ wheel, plain: m }); }
     const mount = new Group();
     mount.position.set(x, WHEEL, z);
     mount.rotation.y = Math.PI / 2;
@@ -228,11 +236,14 @@ export class VanView {
     this.popped = Math.min(1, this.popped + dt / 0.32);
     const m = this.popped - 1, ease = 1 + 2.7 * m ** 3 + 1.7 * m ** 2;
     this.cargo.scale.set(1.2 - 0.2 * ease, 0.4 + 0.6 * ease, 1.2 - 0.2 * ease);
+    // Good ropes let the load swing further, but it should not lean further than before.
+    const sway = van.sway / EFFECT.hold[van.parts.ropes];
     this.crates.forEach((crate, n) => {
       crate.visible = n < van.crates;
       const top = n === 2;
-      crate.position.set(van.sway * (top ? 0.75 : 0.28), top ? 0.4 : 0, top ? 0 : n ? 0.36 : -0.36);
-      crate.rotation.set(0, [0.06, -0.08, 0.3][n], -van.sway * (top ? 0.75 : 0.25));
+      crate.position.set(sway * (top ? 0.75 : 0.28), top ? 0.4 : 0, top ? 0 : n ? 0.36 : -0.36);
+      crate.rotation.set(0, [0.06, -0.08, 0.3][n], -sway * (top ? 0.75 : 0.25));
     });
+    this.parts.ropes.update(this.cargo, this.crates);
   }
 }

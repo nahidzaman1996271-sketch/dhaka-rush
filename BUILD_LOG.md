@@ -42,3 +42,7 @@
 - Heavy rain runs at 33 to 45 frames a second on the Intel chip.
 - Fixed on the way: rain could repeat when there was no room for anything else, the first groom was a woman in a burqa, and the news covered the van.
 - 96 checks pass. Nobody has listened to the rain, thunder and wedding band yet.
+- Added the garage: tyres, motor and crate ropes, three levels each, ৳120, ৳300 and ৳600. Tyres change nothing on a dry road, so the sliding everyone likes stays the same (there is a check for that).
+- Robot driver, 10 runs each: 4.6 deliveries and ৳326 without parts, 5.6 deliveries and ৳357 with all of them. Ropes alone cut lost crates from 0.48 to 0.02 per delivery. The motor alone makes more deliveries but loses more crates. Small samples.
+- A free drive no longer counts as a best run, because it has no clock.
+- 102 checks pass.

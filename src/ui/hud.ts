@@ -149,7 +149,7 @@ export class Hud {
   pop(id: 'taka' | 'time' | 'crates') { $(id).animate([{ transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
 
   /** Shows a screen and puts the keyboard on its main button. */
-  screen(name: 'title' | 'play' | 'pause' | 'over') {
+  screen(name: 'title' | 'play' | 'pause' | 'over' | 'garage') {
     document.body.dataset.screen = name;
     if (name === 'play') (document.activeElement as HTMLElement | null)?.blur();
     else document.querySelector<HTMLElement>(`.${name} button`)?.focus({ preventScroll: true });
@@ -157,6 +157,6 @@ export class Hud {
 
   result(run: Run, best: number, isBest: boolean) {
     $('earned').textContent = `৳${run.taka}`;
-    $('summary').textContent = `${run.delivered} ${run.delivered === 1 ? 'delivery' : 'deliveries'} in ${Math.round(run.elapsed)} seconds. ${isBest ? 'That is your best run so far.' : `Your best is ৳${best}.`}`;
+    $('summary').textContent = `${run.delivered} ${run.delivered === 1 ? 'delivery' : 'deliveries'} in ${Math.round(run.elapsed)} seconds. ${run.free ? 'It is in your garage now.' : isBest ? 'That is your best run so far.' : `Your best is ৳${best}.`}`;
   }
 }

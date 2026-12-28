@@ -5,6 +5,17 @@ import { FEEL, type Van } from '../sim/van';
 
 /** Camera behind the van. It swings wide in turns, pulls back at speed and never sits inside a building. */
 export class ChaseCamera {
+  /** Swings slowly round the parked van, and keeps it clear of the menu. */
+  show(van: Van, time: number) {
+    const { camera } = this, wide = camera.aspect > 1.3, a = van.heading - 2.0 + Math.sin(time * 0.22) * 0.95, far = wide ? 4.7 : 8.4;
+    camera.position.set(van.x + Math.sin(a) * far, 1.95, van.z + Math.cos(a) * far);
+    camera.up.set(0, 1, 0);
+    camera.fov = 45;
+    camera.updateProjectionMatrix();
+    camera.lookAt(van.x, 0.85, van.z);
+    if (wide) camera.rotateY(Math.atan(0.34 * Math.tan(0.3927) * camera.aspect)); else camera.rotateX(-0.25);
+  }
+
   private angle: number;
   private trauma = 0;
   calm = false;

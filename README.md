@@ -6,7 +6,7 @@ After each delivery the customer offers you the next load, and you bargain over 
 
 The roads have cycle rickshaws with passengers, CNGs, buses and traffic police at the busy crossings. Everyone keeps left. Fuchka and jhalmuri sellers work on the footpaths, and their carts fly if you hit them. Day turns into night while you play. **Free drive** has no timer: go wherever you like and deliver only if you want to.
 
-Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. Van upgrades and voices come next (see [PLAN.md](PLAN.md)).
+Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. Voices come next (see [PLAN.md](PLAN.md)).
 
 ## Play it on your computer
 
@@ -33,6 +33,8 @@ A game controller works in theory: right trigger to go, left trigger to brake, l
 
 The city has a director. Every half minute or so it brings rain (slippery roads, better pay), a traffic jam on one road, or a wedding procession that gives you a present if you pass slowly. After a run you read about yourself in a newspaper, "The Daily Jam", with a picture from your own drive. In a free drive, press Esc and choose "Finish and read the paper".
 
+What you earn goes to your garage, also from a free drive or a run you stop early. There you buy better tyres (for wet roads and kerbs), a stronger motor and ropes for the crates, three levels each. You can see every part on the van. Money and parts are saved in your browser.
+
 ### Turning on the AI customers
 
 The game works without a key: customers then use written lines, and simple rules read what you type. For AI customers, copy `.env.example` to `.env`, put a Gemini key in it and start the game again. The key stays on the server part and never reaches the browser. What you type while bargaining is sent to Google's Gemini. For the city and the newspaper, only counts from your run are sent (money, deliveries, crates and so on).
@@ -41,6 +43,7 @@ The game works without a key: customers then use written lines, and simple rules
 
 - `src/sim`: the rules. Driving, cargo, city, traffic, food carts, timer, and a robot driver. No graphics, so the tests can play whole runs in a moment.
 - `src/talk`: bargaining. `customers.ts` has every character, line and price, and is the file to edit. `haggle.ts` is the only place where a price changes.
+- `src/sim/upgrades.ts`: the parts you can buy, with every price and effect.
 - `src/sim/director.ts`: rain, jams and weddings, with every number that decides how hard they are. `src/news` has the news lines and the newspaper.
 - `server`: the small part that asks the AI, hides the key and limits use.
 - `src/view`: the picture, drawn with Three.js. `src/view/people` loads the people and bends their bodies on the graphics card.

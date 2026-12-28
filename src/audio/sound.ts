@@ -158,6 +158,8 @@ export class Sound {
   delivered(crates: number, streak: number) { const up = 2 ** ((Math.min(streak, 6) - (streak ? 1 : 0)) / 6); [587, 740, 880, 1175].slice(0, crates + 1).forEach((f, n) => this.note(f * up, n * 0.085, 0.4, 0.26)); }
   /** Coins and a cheer. */
   gift() { [784, 988, 1175, 1568].forEach((f, n) => this.note(f, n * 0.06, 0.35, 0.2)); for (let n = 0; n < 5; n++) this.note(300 + Math.random() * 260, 0.15 + n * 0.05, 0.3, 0.05, 'sawtooth', 420 + Math.random() * 200); }
+  /** A spanner turning, then a click. */
+  fit() { for (let n = 0; n < 4; n++) this.note(1500 + n * 90, n * 0.07, 0.03, 0.1, 'square', 900); this.note(520, 0.34, 0.12, 0.3, 'triangle', 260); this.note(1047, 0.42, 0.35, 0.16); }
   /** Two quick bell strokes: the newspaper boy has something to say. */
   news() { for (const at of [0, 0.16]) this.note(1320, at, 0.3, 0.12, 'sine'); }
   tick() { this.note(880, 0, 0.06, 0.16, 'square'); }

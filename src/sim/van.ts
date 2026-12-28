@@ -1,6 +1,7 @@
 import { groundAt } from './city';
 import type { BoxGrid } from './grid';
 import { clamp, lerp, type Vec } from './math';
+import { EFFECT, NO_PARTS, type Parts } from './upgrades';
 
 export interface Controls { drive: number; steer: number; brake: boolean; horn: boolean }
 export const IDLE: Controls = { drive: 0, steer: 0, brake: false, horn: false };
@@ -53,16 +54,18 @@ export interface Van extends Vec {
   kerb: number;
   /** Size of the hardest hit in this step, in metres a second. */
   hit: number;
+  /** What was bought for it. */
+  readonly parts: Parts;
 }
 
-export const newVan = (at: Vec, heading: number): Van => ({
-  x: at.x, z: at.z, heading, vx: 0, vz: 0, steer: 0, forward: 0, sliding: 0, lean: 0, leanSpeed: 0, sway: 0, swaySpeed: 0, crates: CRATES, wheels: [0, 0, 0], lift: 0, liftSpeed: 0, kerb: 0, hit: 0,
+export const newVan = (at: Vec, heading: number, parts: Parts = NO_PARTS): Van => ({
+  x: at.x, z: at.z, heading, vx: 0, vz: 0, steer: 0, forward: 0, sliding: 0, lean: 0, leanSpeed: 0, sway: 0, swaySpeed: 0, crates: CRATES, wheels: [0, 0, 0], lift: 0, liftSpeed: 0, kerb: 0, hit: 0, parts,
 });
 
 export const speedKmh = (van: Van) => Math.hypot(van.vx, van.vz) * 3.6;
 
-/** Moves the van one step. `hold` is how much grip the road gives: 1 when dry, less in the rain. Returns true if a crate fell off. */
-export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number, hold = 1): boolean {
+/** Moves the van one step. `wet` is how wet the road is, 0 to 1. Returns true if a crate fell off. */
+export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number, wet = 0): boolean {
   van.hit = 0;
   const fast = clamp(Math.abs(van.forward) / FEEL.topSpeed, 0, 1);
   van.steer += (c.steer * lerp(FEEL.steerSlow, FEEL.steerFast, Math.sqrt(fast)) - van.steer) * Math.min(1, dt * FEEL.steerSpeed);
@@ -72,10 +75,10 @@ export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number, hold
   const fx = Math.sin(van.heading), fz = Math.cos(van.heading);
   let forward = van.vx * fx + van.vz * fz;
   let side = van.vx * fz - van.vz * fx;
-  forward = pushForward(forward, c, sliding, dt);
+  forward = pushForward(forward, c, sliding, dt, van.parts.motor);
 
   // Tyres can only pull the van straight so hard. Whatever is left over is the slide.
-  const grip = (sliding ? FEEL.slideGrip : FEEL.grip) * hold * dt;
+  const grip = (sliding ? FEEL.slideGrip : FEEL.grip) * lerp(1, EFFECT.wetGrip[van.parts.tyres], wet) * dt;
   const pulled = clamp(-side, -grip, grip);
   side += pulled;
   van.vx = fx * forward + fz * side;
@@ -90,10 +93,10 @@ export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number, hold
   return shakeCargo(van, pulled / dt, dt);
 }
 
-function pushForward(forward: number, c: Controls, sliding: boolean, dt: number): number {
+function pushForward(forward: number, c: Controls, sliding: boolean, dt: number, motor: number): number {
   const slow = (by: number) => Math.sign(forward) * Math.max(0, Math.abs(forward) - by * dt);
   if (c.brake) return slow(forward > 3 && sliding ? FEEL.slideBrake : FEEL.brake);
-  if (c.drive > 0) return forward < -0.3 ? slow(FEEL.brake) : forward + c.drive * FEEL.accelerate * Math.max(0, 1 - forward / FEEL.topSpeed) * dt;
+  if (c.drive > 0) return forward < -0.3 ? slow(FEEL.brake) : forward + c.drive * FEEL.accelerate * EFFECT.pull[motor] * Math.max(0, 1 - forward / (FEEL.topSpeed * EFFECT.speed[motor])) * dt;
   if (c.drive < 0) return forward > 0.3 ? slow(FEEL.brake) : Math.max(-FEEL.reverseSpeed, forward + c.drive * FEEL.accelerate * 0.6 * dt);
   return slow(FEEL.roll + Math.abs(forward) * 0.12);
 }
@@ -111,7 +114,7 @@ function rideGround(van: Van, dt: number) {
     if (Math.abs(step) > 0.12) {
       van.kerb = Math.max(van.kerb, speed);
       if (step > 0) { van.vx *= 0.965; van.vz *= 0.965; }
-      van.swaySpeed += (side ? -Math.sign(side) * Math.sign(step) : van.sway < 0 ? -1 : 1) * Math.min(speed, 14) * 0.055;
+      van.swaySpeed += (side ? -Math.sign(side) * Math.sign(step) : van.sway < 0 ? -1 : 1) * Math.min(speed, 14) * 0.055 * EFFECT.kerb[van.parts.tyres];
     }
     van.wheels[n] += step * (1 - Math.exp(-dt * (6 + speed * 3.2)));
   });
@@ -155,9 +158,10 @@ function shakeCargo(van: Van, pull: number, dt: number): boolean {
   van.swaySpeed += (-pull - van.sway * FEEL.cargoSpring - van.swaySpeed * FEEL.cargoCalm) * dt;
   if (van.hit > 2.5) van.swaySpeed += (van.sway < 0 ? -1 : 1) * van.hit * van.hit * FEEL.cargoBump;
   van.sway += van.swaySpeed * dt;
-  if (Math.abs(van.sway) < FEEL.cargoLimit) return false;
+  const limit = FEEL.cargoLimit * EFFECT.hold[van.parts.ropes];
+  if (Math.abs(van.sway) < limit) return false;
   if (van.crates === 0) {
-    van.sway = Math.sign(van.sway) * FEEL.cargoLimit;
+    van.sway = Math.sign(van.sway) * limit;
     van.swaySpeed = 0;
     return false;
   }
