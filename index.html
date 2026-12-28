@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhaka Rush</title>
+</head>
+<body data-screen="title">
+<canvas id="view" aria-label="The game"></canvas>
+<div class="hud" aria-hidden="true">
+  <div class="left"><b id="time">50</b><span>seconds</span></div>
+  <div class="guide"><svg id="arrow" viewBox="-20 -20 40 40" width="52" height="52"><path d="M0-15 12 10 0 4-12 10Z"/></svg><span id="away"></span></div>
+  <div class="right"><b id="taka">৳0</b><span id="speed"></span></div>
+  <div class="load"><div id="crates"><i></i><i></i><i></i></div><span id="cargo"></span></div>
+  <canvas id="map"></canvas>
+  <p id="note"></p>
+</div>
+<section class="card title">
+  <h1 lang="bn">ঢাকা রাশ</h1>
+  <p class="en">Dhaka Rush</p>
+  <p>Deliver the crates before time runs out. Swing the van from side to side and they fall off.</p>
+  <button id="start">Start driving</button>
+  <dl><div><dt>W A S D</dt><dd>or arrows, to drive</dd></div><div><dt>Space</dt><dd>hand brake, to slide</dd></div><div><dt>H</dt><dd>horn</dd></div><div><dt>R</dt><dd>start again</dd></div><div><dt>M</dt><dd>sound on or off</dd></div></dl>
+</section>
+<section class="card over">
+  <p class="en">Time's up. You earned</p>
+  <h1 id="earned">৳0</h1>
+  <p id="summary"></p>
+  <button id="again">Drive again</button>
+</section>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
