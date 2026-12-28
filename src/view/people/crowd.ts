@@ -1,4 +1,5 @@
 import { type BufferGeometry, BufferGeometry as Geometry, type Camera, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Object3D, type Vector3 } from 'three';
+import { PHONE } from '../../device';
 import { groundAt } from '../../sim/city';
 import type { Walker } from '../../sim/walkers';
 import { clothes, shade } from './cloth';
@@ -12,7 +13,7 @@ const TOPS = ['#f1ece0', '#a9c7d6', '#d98f7c', '#9cc0ae', '#e3c98d', '#b9a3c4', 
 /** Traffic police. */
 const SHIRT = new Color('#b9cbe6'), TROUSERS = new Color('#2a3350');
 /** Past this the haze hides them. */
-const SEEN = 85, DETAIL = 11, TINY = 30, BLEND = 0.2;
+const SEEN = 85, DETAIL = PHONE ? 6 : 11, TINY = PHONE ? 18 : 30, BLEND = 0.2;
 
 export const wears = (look: number, model: Model) => {
   const pick = (list: string[], salt: number) => list[Math.floor(((look * salt) % 1) * list.length)];

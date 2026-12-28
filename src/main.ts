@@ -1,10 +1,11 @@
 import './style.css';
-import { InstancedMesh, type Object3D } from 'three';
+import { InstancedMesh, Mesh, type Object3D } from 'three';
 import { Sound } from './audio/sound';
+import { fillScreen, PHONE } from './device';
 import { Input } from './input';
 import { loadSettings, saveSettings, type Settings } from './settings';
 import { makeCity } from './sim/city';
-import { lerp, wrapAngle } from './sim/math';
+import { lerp, wrapAngle, type Vec } from './sim/math';
 import { Robot } from './sim/robot';
 import { Run, STEP, type GameEvent } from './sim/run';
 import { FEEL, IDLE } from './sim/van';
@@ -101,11 +102,16 @@ class Game {
   constructor() {
     this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.stalls.root, this.dust.mesh, this.birds.root, this.rainView.root, this.weddingView.root);
     this.vanView.root.add(this.headlight, this.headlight.target);
+    if (PHONE) smallPartsWithoutShadow(this.vanView.root);
     this.hud.drawCity(this.city);
     this.begin();
     this.robot = new Robot(0.6);
     this.hud.screen('title');
     const press = (id: string, act: () => void) => { document.getElementById(id)!.onclick = act; };
+    document.body.toggleAttribute('data-touch', PHONE);
+    press('stop', () => this.pause(true));
+    // The phone's own Back leaves the full screen. Then the van should not drive on.
+    addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.pause(true); });
     press('start', () => this.play());
     press('free', () => this.play(true));
     for (const id of ['again', 'restart']) press(id, () => this.play(this.run.free));
@@ -120,7 +126,7 @@ class Game {
     sky.onchange = () => { this.settings.sky = sky.value as Settings['sky']; saveSettings(this.settings); };
     const language = document.getElementById('set-language') as HTMLSelectElement;
     language.onchange = () => this.setLanguage(language.value as Language);
-    document.getElementById('resume')!.onclick = () => this.pause(false);
+    document.getElementById('resume')!.onclick = () => { this.pause(false); void fillScreen(); };
     for (const name of ['sound', 'music', 'voices', 'calm'] as const) {
       const box = document.getElementById(`set-${name}`) as HTMLInputElement;
       box.onchange = () => { this.settings[name] = box.checked; saveSettings(this.settings); this.applySettings(); };
@@ -215,6 +221,7 @@ class Game {
   }
 
   private play(free = false) {
+    void fillScreen();
     this.sound.start();
     this.begin(free);
     this.state = 'play';
@@ -285,7 +292,7 @@ class Game {
       if (this.run.timeLeft < 10 && !this.run.free) this.say('hurry');
       const officer = this.policeman();
       if (officer) this.say('police', officer);
-      this.busLife();
+      this.streetLife();
     }
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
     if (this.photoDue && this.time > this.photoDue.at) { this.photoRank = this.photoDue.rank; this.photoDue = null; this.stage.photo(this.photo); }
@@ -318,7 +325,7 @@ class Game {
   }
 
   /** Somebody shouts something, if the moment is right. Without `who` it is the driver. Tells if they did. */
-  private say(moment: Moment, who?: Vehicle | Walker) {
+  private say(moment: Moment, who?: Vec) {
     const { van } = this.run, { language } = this.settings, dx = who ? who.x - van.x : 0, dz = who ? who.z - van.z : 0, far = Math.hypot(dx, dz);
     // Seen from the van, +x is on the left when it looks along +z.
     const said = this.sound.say(moment, { far, side: far > 1 ? -(dx * Math.cos(van.heading) - dz * Math.sin(van.heading)) / far : 0 });
@@ -350,9 +357,17 @@ class Game {
   }
 
   /** The helper calls for passengers whether you listen or not. */
-  private busLife() {
-    const near = this.nearest('bus');
-    if (near && near.far < 17) this.say(near.who.held ? 'busJam' : near.who.speed < 0.6 ? 'busStands' : 'busDrives', near.who);
+  private streetLife() {
+    const { van, carts, director } = this.run, far = (p: Vec) => Math.hypot(p.x - van.x, p.z - van.z);
+    const bus = this.nearest('bus'), rickshaw = this.nearest('rickshaw');
+    if (bus && bus.far < 17) this.say(bus.who.held ? 'busJam' : bus.who.speed < 0.6 ? 'busStands' : bus.who.speed > 3 && bus.far < 8 ? 'busPasses' : 'busDrives', bus.who);
+    // A rickshaw with the van right beside it, or one that waits in the jam.
+    if (rickshaw?.who.state === 'stand' && rickshaw.far < 3.4 && Math.abs(van.forward) > 6) this.say('rickshawClose', rickshaw.who);
+    if (rickshaw?.who.held && rickshaw.far < 14) this.say('jamWait', rickshaw.who);
+    const groom = director.wedding?.groom;
+    if (groom && groom.state === 'stand' && far(groom) < 26) this.say('wedding', groom);
+    const cart = carts.find(c => c.stall.kind === 'fuchka' && c.state === 'stand' && far(c) < 15);
+    if (cart) this.say('fuchkaCall', cart);
   }
 
   private keepPhoto(rank: number, after = 0.35) { if (rank > this.photoRank && rank > (this.photoDue?.rank ?? 0)) this.photoDue = { at: this.time + after, rank }; }
@@ -395,15 +410,21 @@ class Game {
       this.sound.hit(e.force);
       const near = this.nearest('bus');
       if (near && near.far < 6.5) this.say('busHit', near.who);
+      // The shops stand at the back of the footpath.
+      else if (groundAt(van.x, van.z) > 0 && this.city.buildings.some(b => Math.max(b.minX - van.x, van.x - b.maxX, b.minZ - van.z, van.z - b.maxZ) < 2.4)) this.say('shopHit');
     }
     if (e.type === 'smash') this.sound.smash();
     if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); if (e.force > 5) this.say('kerb'); }
     if (e.type === 'honk') {
       this.sound.honk(e.kind, e.far);
       const near = this.nearest(e.kind);
-      if (near && near.far < 24) this.say(`${e.kind}Honk`, near.who);
+      if (near && near.far < 24) this.say(e.kind === 'cng' && Math.random() < 0.5 ? 'cngHorn' : `${e.kind}Honk`, near.who);
     }
-    if (e.type === 'tipped') { this.sound.smash(); this.sound.hit(e.force); }
+    if (e.type === 'tipped') {
+      this.sound.smash(); this.sound.hit(e.force);
+      const down = this.nearest('rickshaw');
+      if (down) this.say(Math.random() < 0.5 ? 'rickshawDown' : 'riderDown', down.who);
+    }
     if (e.type === 'crateLost') { this.sound.crateLost(); this.hud.note(e.left ? 'A crate fell off!' : 'No crates left. Get to the next stop to load more'); }
     if (e.type === 'crateLost') { this.hud.pop('crates'); this.say('crateLost'); }
     if (e.type === 'knock') {
@@ -421,7 +442,7 @@ class Game {
       this.sound.smash(); this.sound.hit(e.force);
       if (e.fine) this.hud.pop('taka');
       const cng = e.kind === 'fuchka' && this.nearest('cng');
-      if (cng && cng.far < 32) this.say('fuchkaFlies', cng.who);
+      if (!cng || cng.far > 32 || Math.random() < 0.6 || !this.say('fuchkaFlies', cng.who)) this.say(e.kind === 'jhalmuri' ? 'jhalmuriCart' : e.fine && Math.random() < 0.3 ? 'cartFine' : 'fuchkaCart', e);
       this.hud.note(`${e.kind === 'fuchka' ? 'Fuchka' : 'Jhalmuri'} everywhere!${e.fine ? `\n-৳${e.fine}` : ''}`);
     }
     if (e.type === 'angry') {
@@ -482,6 +503,15 @@ class Game {
 }
 
 /** Gives the graphics chip its memory back when a run is replaced. */
+/** Bells, mirrors and buttons cost as much to draw as a wheel, and nobody misses their shadow on a phone. */
+function smallPartsWithoutShadow(root: Object3D) {
+  root.traverse(o => {
+    if (!(o instanceof Mesh)) return;
+    o.geometry.computeBoundingSphere();
+    if (o.geometry.boundingSphere!.radius < 0.3) o.castShadow = false;
+  });
+}
+
 function release(old: Object3D) {
   old.traverse(o => { if (o instanceof InstancedMesh) { o.geometry.dispose(); o.material.dispose(); o.dispose(); } });
 }

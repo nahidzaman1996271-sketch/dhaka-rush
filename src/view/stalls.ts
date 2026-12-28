@@ -1,3 +1,4 @@
+import { PHONE } from '../device';
 import { type BufferGeometry, BoxGeometry, type Camera, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, Quaternion, Vector3 } from 'three';
 import { newCart } from '../sim/carts';
 import { groundAt, type City } from '../sim/city';
@@ -153,7 +154,7 @@ export class StallsView {
   private held: Group[] = [];
 
   constructor(city: City) {
-    const looks = { fuchka: fuchkaCart(), jhalmuri: jhalmuriStand() }, paint = ownLight(painted(0.48), 0.5), fresh = ownLight(painted(0.6), 0.9), glass = new MeshStandardMaterial({ color: '#dcebea', transparent: true, opacity: 0.16, roughness: 0.04, side: DoubleSide, depthWrite: false });
+    const looks = { fuchka: fuchkaCart(), jhalmuri: jhalmuriStand() }, paint = ownLight(painted(0.48), 0.5), fresh = ownLight(painted(0.6), 0.9), glass = new MeshStandardMaterial({ color: '#dcebea', transparent: true, forceSinglePass: true, opacity: 0.16, roughness: 0.04, side: DoubleSide, depthWrite: false });
     paint.side = fresh.side = DoubleSide;
     const signs = [0, 1, 2, 3].map(n => ownLight(new MeshStandardMaterial({ map: stallSigns(n), roughness: 0.5 }), 0.8));
     const count = { fuchka: 0, jhalmuri: 0 };
@@ -193,8 +194,9 @@ export class StallsView {
     const near = (p: Vec) => Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < NEAR;
     run.carts.forEach((c, n) => {
       const { group, loose, pool, half } = this.carts[n], stands = c.state === 'stand', turn = c.stall.heading;
+      if (PHONE) group.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 80;
       loose.forEach(m => { m.visible = stands && near(c); });
-      pool.visible = stands && poolLight.visible;
+      pool.visible = stands && poolLight.visible && group.visible;
       if (stands) { group.position.set(c.x, 0, c.z); group.rotation.set(0, turn, 0); return; }
       // Roll round the middle, in the direction it was thrown, and rest on whichever side is down.
       const [wide, deep, high] = half, local = c.way - turn, down = Math.abs(Math.sin(c.tilt)), side = Math.abs(Math.sin(local)) * wide + Math.abs(Math.cos(local)) * deep;

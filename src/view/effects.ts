@@ -97,7 +97,7 @@ export class StopView {
   talker: Actor | null = null;
 
   constructor() {
-    const glow = (opacity: number) => new MeshBasicMaterial({ color: LOOK.vanYellow, transparent: true, opacity, side: DoubleSide, depthWrite: false, blending: AdditiveBlending });
+    const glow = (opacity: number) => new MeshBasicMaterial({ color: LOOK.vanYellow, transparent: true, opacity, side: DoubleSide, forceSinglePass: true, depthWrite: false, blending: AdditiveBlending });
     this.ring = new Mesh(new RingGeometry(STOP_RADIUS - 0.45, STOP_RADIUS, 48).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: LOOK.vanYellow, transparent: true, opacity: 0.95, depthWrite: false }));
     this.ring.position.y = 0.03;
     this.beam = new Mesh(new CylinderGeometry(STOP_RADIUS, STOP_RADIUS, 14, 40, 1, true), glow(0.1));

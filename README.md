@@ -29,6 +29,8 @@ Then open http://localhost:5190. On Windows you can double-click `Play.cmd` inst
 | M | sound on or off |
 | Esc or P | pause and settings (sound, music, calmer camera, day or night) |
 
+**On a phone or tablet** the controls appear on the glass: a steering bar under the left thumb; Go, Back, Slide and Horn under the right. Slide your thumb from Go to Slide to drift. Hold the phone sideways for the widest view (Android turns by itself when you press Start); upright works too. Phones get a lighter picture. It was tested with an imitated phone screen and real touch events, not on a real phone yet.
+
 A game controller works in theory: right trigger to go, left trigger to brake, left stick to steer. It has not been tested with a real one yet.
 
 The city has a director. Every half minute or so it brings rain (slippery roads, better pay), a traffic jam on one road, or a wedding procession that gives you a present if you pass slowly. After a run you read about yourself in a newspaper, "The Daily Jam", with a picture from your own drive. In a free drive, press Esc and choose "Finish and read the paper".

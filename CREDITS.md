@@ -13,6 +13,7 @@
 | The voices of the van driver, rickshaw puller, CNG driver and passenger, and the man having tea | Nahid Ibn Zaman, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The voices of the bus helper and the traffic police | GM Ikfa Afsan, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The street man's voice | Recorded by the team on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
+| The voices of the fuchka and jhalmuri sellers, shopkeeper, an older rickshaw puller and passenger, the man in the jam and the wedding guest | SM Kaif, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The apa's voice | Mahmuda Khanum, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | Letters | Fonts already on the player's computer | not included here |
 | Customers' written lines and characters | Written with Claude Code | MIT, as this project |

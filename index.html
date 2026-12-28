@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c4a40">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Dhaka Rush</title>
 </head>
 <body data-screen="title">
@@ -18,6 +21,11 @@
   <p id="caption"></p>
   <div id="news"><b id="news-name"></b><p id="news-line"></p><small id="news-advice"></small></div>
 </div>
+<div id="pad" aria-hidden="true">
+  <div data-key="steer"><svg viewBox="0 0 24 24"><path d="M16 4 7 12l9 8Z"/></svg><i></i><svg viewBox="0 0 24 24"><path d="m8 4 9 8-9 8Z"/></svg></div>
+  <div class="pedals"><div data-key="back">Back</div><div data-key="horn">Horn</div><div data-key="slide">Slide</div><div data-key="go">Go</div></div>
+</div>
+<button id="stop" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
 <section class="talk" hidden aria-label="Bargaining">
   <header><div><b id="talk-name"></b><span id="talk-load"></span></div><div class="patience"><span id="talk-patience"></span><i></i><i></i><i></i><i></i></div><div class="offer"><span id="talk-offers"></span><b id="talk-offer"></b></div></header>
   <p id="talk-you"></p>
@@ -32,6 +40,7 @@
   <p>Deliver the crates before time runs out, then bargain for the next load. The city has plans too: rain, traffic jams and weddings. Swing the van from side to side and crates fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking.</p>
   <div class="row"><button id="start">Start deliveries</button><button id="free" class="quiet">Free drive</button><button class="quiet garage-door">Garage</button></div>
   <p class="small">Free drive has no timer. Go wherever you like, and deliver only if you want to.</p>
+  <p class="thumbs">Left thumb steers, right thumb drives. Slide your thumb from Go to Slide to drift.<span> Turn your phone sideways for a wider view.</span></p>
   <dl><div><dt>W A S D</dt><dd>or arrows, to drive</dd></div><div><dt>Space</dt><dd>hand brake, to slide</dd></div><div><dt>H</dt><dd>horn, so people jump aside</dd></div><div><dt>N</dt><dd>day or night</dd></div><div><dt>R</dt><dd>start again</dd></div><div><dt>Esc</dt><dd>pause and settings</dd></div></dl>
 </section>
 <section class="card pause">

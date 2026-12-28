@@ -1,4 +1,5 @@
 import { ACESFilmicToneMapping, BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, WebGLRenderer } from 'three';
+import { PHONE } from '../device';
 import { Film } from './film';
 import { LOOK } from './look';
 import { AIR, clock, falling, installHaze, noise, SUN, wetness } from './surfaces';
@@ -6,17 +7,25 @@ import { AIR, clock, falling, installHaze, noise, SUN, wetness } from './surface
 installHaze();
 
 /** From lowest to highest. Slow laptops step down by themselves. */
-const LEVELS = [
+const LEVELS = PHONE ? [
+  { pixels: 1, samples: 0, shadows: false, film: false },
+  { pixels: 1, samples: 0, shadows: true, film: false },
+  { pixels: 1.25, samples: 2, shadows: true, film: true },
+  { pixels: 1.6, samples: 2, shadows: true, film: true },
+] : [
   { pixels: 0.75, samples: 0, shadows: false, film: false },
   { pixels: 0.8, samples: 2, shadows: true, film: true },
   { pixels: 1, samples: 2, shadows: true, film: true },
   { pixels: 1.5, samples: 4, shadows: true, film: true },
 ];
 
+/** How far you see before the haze closes, and how far from the van things throw shadows. A phone draws less of both. */
+const HAZE = PHONE ? 178 : 270, SHADED = PHONE ? 34 : 56;
+
 /** Renderer, light, sky and picture quality. */
 export class Stage {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(62, 1, 0.1, 420);
+  readonly camera = new PerspectiveCamera(62, 1, 0.1, PHONE ? 182 : 420);
   readonly renderer: WebGLRenderer;
   private sun = new DirectionalLight(LOOK.sun, 4.6);
   private sky = makeSky();
@@ -33,8 +42,9 @@ export class Stage {
   private spent = 0;
   private previous = 0;
   private settled = false;
+  private odd = false;
   private last: [x: number, z: number, fast: number, time: number] | null = null;
-  quality = LEVELS.length - 1;
+  quality = LEVELS.length - (PHONE ? 2 : 1);
   calm = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -45,21 +55,26 @@ export class Stage {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.film = new Film(this.renderer);
     this.lightFromSky();
-    this.scene.fog = new Fog(LOOK.haze, 18, 270);
+    this.scene.fog = new Fog(LOOK.haze, 18, HAZE);
     this.scene.add(this.roof);
     const { shadow } = this.sun;
     this.sun.castShadow = true;
-    shadow.mapSize.set(2048, 2048);
-    shadow.camera.left = shadow.camera.bottom = -56;
-    shadow.camera.right = shadow.camera.top = 56;
+    shadow.mapSize.setScalar(PHONE ? 1024 : 2048);
+    shadow.camera.left = shadow.camera.bottom = -SHADED;
+    shadow.camera.right = shadow.camera.top = SHADED;
     shadow.camera.far = 200;
     shadow.radius = 2.2;
     shadow.bias = -0.0004;
     shadow.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target, this.sky);
+    if (PHONE) this.sky.scale.setScalar(0.42);
+    // Finding errors in the drawing programs is slow, and only useful while building the game.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.setNight(0);
     // A paused game draws no new frames, so the last one is drawn again at the new size.
     addEventListener('resize', () => { this.resize(); if (this.last) this.render(...this.last); });
+    // Some phones turn first and tell the new size a moment later.
+    addEventListener('orientationchange', () => setTimeout(() => this.resize(), 350));
     this.resize();
   }
 
@@ -137,9 +152,11 @@ export class Stage {
     // Rain: shared with every wet surface, the haze and the sky.
     const { rain, wet, night } = this, fog = this.scene.fog as Fog;
     uniforms.rain.value = rain; wetness.value = wet; falling.value = rain; fog.color.g = rain;
-    fog.near = 18 - 10 * rain; fog.far = 270 - 105 * rain;
+    fog.near = 18 - 10 * rain; fog.far = HAZE * (1 - 0.39 * rain);
     this.roof.intensity = (0.75 + 0.05 * night) * (1 + 0.35 * rain) + this.flash * 1.6;
     this.renderer.toneMappingExposure = (1.05 + 0.2 * night) * (1 + 0.1 * rain * (1 - night));
+    // On a phone the shadows are drawn again in every second frame.
+    if (PHONE) { this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this.odd = !this.odd; }
     if (LEVELS[this.quality].film) this.film.render(this.scene, this.camera, this.calm ? 0 : 0.11 * fast ** 3, time);
     else this.renderer.render(this.scene, this.camera);
   }

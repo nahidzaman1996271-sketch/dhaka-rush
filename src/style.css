@@ -120,3 +120,67 @@ body[data-free] #finish { display: block; }
 #caption.on { opacity: 1; }
 [data-screen=over] #caption, [data-screen=pause] #caption, [data-screen=title] #caption, [data-screen=garage] #caption, body[data-talk] #caption { opacity: 0; }
 @media (max-width: 700px) { #caption { bottom: 172px; font-size: 17px; } }
+
+/* Phones and tablets. The controls sit under the thumbs, everything to read sits above them. */
+#pad, #stop, .thumbs { display: none; }
+[data-touch] { --l: max(16px, env(safe-area-inset-left)); --r: max(16px, env(safe-area-inset-right)); --t: max(12px, env(safe-area-inset-top)); --b: max(14px, env(safe-area-inset-bottom)); overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+[data-touch] :is(#view, #pad, #stop) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[data-touch] button { touch-action: manipulation; }
+[data-touch][data-screen=play]:not([data-talk]) #pad { display: block; }
+[data-touch][data-screen=play] #stop { display: grid; place-items: center; position: fixed; top: var(--t); right: var(--r); width: 48px; height: 48px; border: 2px solid var(--cream); border-radius: 50%; background: #241f1c80; }
+#stop svg { width: 24px; fill: var(--cream); }
+#pad [data-key] { position: relative; display: grid; place-items: center; border: 2px solid var(--cream); border-radius: 50%; background: #241f1c73; color: var(--cream); font-size: 16px; font-weight: 700; }
+#pad [data-key].on { background: #fff7e64d; }
+#pad [data-key=steer] { position: fixed; left: var(--l); bottom: var(--b); width: clamp(160px, 28vw, 260px); height: 92px; grid-template-columns: 1fr 1fr; border-radius: 46px; }
+#pad [data-key=steer] svg { width: 38px; fill: var(--cream); pointer-events: none; }
+#pad [data-key=steer] i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: var(--yellow); transform: translateX(calc(var(--turn, 0) * clamp(54px, 9.5vw, 88px))); opacity: 0; pointer-events: none; }
+#pad [data-key=steer].on { background: #241f1ca6; } #pad [data-key=steer].on i { opacity: 1; }
+#pad .pedals { position: fixed; right: var(--r); bottom: var(--b); display: grid; grid-template-columns: 78px 92px; gap: 10px; place-items: end center; }
+#pad .pedals [data-key] { width: 70px; height: 70px; }
+#pad .pedals [data-key=slide] { width: 78px; height: 78px; }
+#pad .pedals [data-key=go] { width: 92px; height: 92px; background: #c5352ab3; font-size: 20px; }
+#pad .pedals [data-key=go].on { background: var(--red); }
+[data-touch] .hud b { font-size: 34px; } [data-touch] .hud span { font-size: 15px; }
+[data-touch] .left { top: var(--t); left: var(--l); }
+[data-touch] .right { top: var(--t); right: calc(var(--r) + 62px); }
+[data-touch] .guide { top: var(--t); } [data-touch] .guide svg { width: 44px; height: 44px; }
+[data-touch] #map { left: calc(var(--l) + 82px); top: var(--t); bottom: auto; width: 104px; height: 104px; }
+[data-touch] .load { top: calc(var(--t) + 62px); right: var(--r); bottom: auto; }
+[data-touch] #crates i { width: 26px; height: 20px; } [data-touch] #cargo { display: none; }
+[data-touch] #note { top: 36%; font-size: 21px; }
+[data-touch] #caption { bottom: calc(var(--b) + 6px); max-width: calc(100% - 2 * (clamp(160px, 28vw, 260px) + 40px)); padding: 6px 14px; font-size: 16px; }
+[data-touch] #news { left: 50%; top: calc(var(--t) + 74px); bottom: auto; width: min(360px, 44%); translate: -50%; transform: translateY(-14px); padding: 6px 12px 8px; }
+[data-touch] #news.on { transform: none; }
+[data-touch] #news b { font-size: 13px; } [data-touch] #news p { font-size: 15px; } [data-touch] #news small { font-size: 13px; }
+[data-touch] .card { padding: max(16px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); gap: 8px; }
+[data-touch] .card h1 { font-size: 44px; } [data-touch] .card .en { font-size: 19px; }
+[data-touch] .card p:not(.en) { font-size: 15px; line-height: 1.4; }
+[data-touch] .card button { min-height: 48px; padding: 0 18px; margin: 4px 0; font-size: 17px; }
+[data-touch] .card .row { gap: 0 10px; } [data-touch] .card .small { margin-top: -2px; }
+[data-touch] .card label { min-height: 44px; }
+[data-touch] .title :is(dl, .small) { display: none; } [data-touch] .thumbs { display: block; }
+[data-touch] .thumbs span { display: none; }
+[data-touch] .talk input { font-size: 16px; }
+@media (orientation: landscape) {
+  [data-touch] .card { width: min(480px, 62%); }
+  [data-touch] .title h1 { font-size: 36px; } [data-touch] .title .en { display: none; }
+  [data-touch][data-screen=over] .over { width: 100%; }
+  [data-touch] .pause { gap: 2px; width: 100%; display: none; }
+  [data-touch][data-screen=pause] .pause { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; align-content: safe center; justify-items: start; }
+  [data-touch] .pause h1 { font-size: 34px; }
+  [data-touch][data-screen=garage] .garage { top: 0; }
+  /* The customer stands on the left, so the answers move to the right. */
+  [data-touch] .talk { right: var(--r); bottom: var(--b); transform: none; width: min(520px, 62%); max-height: calc(100% - 20px); overflow: auto; padding: 8px 14px 4px; }
+  [data-touch] .talk button { padding: 4px 10px; font-size: 15px; line-height: 1.3; } [data-touch] #talk-line { font-size: 17px; line-height: 1.3; }
+  [data-touch] .talk .offer b { font-size: 28px; } [data-touch] .talk header b { font-size: 19px; }
+  [data-touch][data-talk] :is(.right, #stop) { display: none; }
+}
+@media (orientation: portrait) {
+  [data-touch] #pad [data-key=steer] { width: min(38vw, 260px); }
+  [data-touch] #pad [data-key=steer] i { transform: translateX(calc(var(--turn, 0) * (min(19vw, 130px) - 28px))); }
+  [data-touch] .thumbs span { display: inline; }
+  [data-touch] #map { left: var(--l); top: calc(var(--t) + 66px); }
+  [data-touch] #news { top: calc(var(--t) + 184px); width: calc(100% - 32px); }
+  [data-touch] #caption { bottom: calc(var(--b) + 200px); max-width: 90%; }
+  [data-touch] .title { top: auto; padding-bottom: 28px; }
+}

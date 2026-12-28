@@ -1,5 +1,5 @@
 /** What people shout, and when. The numbers are those of voices/script.txt and of the files in public/voices. */
-export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'womanScared' | 'womanPavement' | 'womanDown' | 'womanAngry' | 'womanSafe' | 'onlooker' | 'rickshawHonk' | 'cngHonk' | 'fuchkaFlies' | 'hornAtBus' | 'police' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
+export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'womanScared' | 'womanPavement' | 'womanDown' | 'womanAngry' | 'womanSafe' | 'onlooker' | 'rickshawHonk' | 'cngHonk' | 'fuchkaFlies' | 'hornAtBus' | 'police' | 'fuchkaCart' | 'jhalmuriCart' | 'cartFine' | 'fuchkaCall' | 'shopHit' | 'rickshawClose' | 'rickshawDown' | 'riderDown' | 'busPasses' | 'cngHorn' | 'jamWait' | 'wedding' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
 
 /** Whose words they are, for the caption. The driver needs no name. `pitch` lets one voice play several people. */
 export const SPEAKERS = {
@@ -10,6 +10,14 @@ export const SPEAKERS = {
   puller: { en: 'Rickshaw puller: ', bn: 'রিকশাওয়ালা: ', pitch: 0.93 },
   cng: { en: 'CNG driver: ', bn: 'সিএনজি চালক: ', pitch: 1.06 },
   passenger: { en: 'CNG passenger: ', bn: 'সিএনজির যাত্রী: ', pitch: 1.1 },
+  fuchkawala: { en: 'Fuchka seller: ', bn: 'ফুচকাওয়ালা: ', pitch: 1 },
+  jhalmuriwala: { en: 'Jhalmuri seller: ', bn: 'ঝালমুড়িওয়ালা: ', pitch: 0.94 },
+  shopkeeper: { en: 'Shopkeeper: ', bn: 'দোকানদার: ', pitch: 1.05 },
+  oldPuller: { en: 'Rickshaw puller: ', bn: 'রিকশাওয়ালা: ', pitch: 0.96 },
+  rider: { en: 'Rickshaw passenger: ', bn: 'রিকশার যাত্রী: ', pitch: 1.08 },
+  cngToo: { en: 'CNG driver: ', bn: 'সিএনজি চালক: ', pitch: 1.03 },
+  stuck: { en: 'Man in the jam: ', bn: 'জ্যামে আটকা লোক: ', pitch: 0.92 },
+  guest: { en: 'Wedding guest: ', bn: 'বরযাত্রী: ', pitch: 1.06 },
   police: { en: 'Traffic police: ', bn: 'ট্রাফিক পুলিশ: ', pitch: 0.92 },
   onlooker: { en: 'Man having tea: ', bn: 'চায়ের দোকান থেকে: ', pitch: 0.9 },
 } as const;
@@ -41,6 +49,21 @@ export const LINES: Record<number, { bn: string; en: string }> = {
   23: { bn: 'এত তাড়া কিসের, নিজের বিয়ে নাকি?', en: 'Why the hurry? Is it your own wedding?' },
   24: { bn: 'উফ, একটুর জন্য বাঁচলাম!', en: 'Phew, that was close!' },
   25: { bn: 'এই এই!  /  উউউহ!  /  আরে আরে আরে!', en: 'Hey, hey! Oooh! No, no, no!' },
+  26: { bn: 'ফুচকা উড়তেছে রে, প্লেট ধরেন!', en: 'Flying fuchka! Hold out your plates!' },
+  27: { bn: 'টক পানি দিয়ে গোসল হয়ে গেল!', en: 'I just had a bath in tamarind water!' },
+  28: { bn: 'আজকের ফুচকা রাস্তায় পরিবেশন করা হলো!', en: "Today's fuchka is served on the road!" },
+  29: { bn: 'মুড়ি দিয়ে তো রাস্তা ঢেকে গেল!', en: 'Now the whole road is covered in puffed rice!' },
+  30: { bn: 'ঝাল কম হইছিল, এখন ধুলা বেশি!', en: 'It needed more chilli. Now it has more dust!' },
+  31: { bn: 'দোকানে আসবেন ভাই, দোকানের ভিতরে না!', en: 'Come to the shop, brother, not through it!' },
+  32: { bn: 'টাকা দেন, আর এক প্লেট খেয়ে যান!', en: 'Pay up, and have another plate before you go!' },
+  33: { bn: 'গরম ফুচকা! ঝাল বেশি, কান্না ফ্রি!', en: 'Hot fuchka! Extra chilli, tears are free!' },
+  34: { bn: 'মামা, রিকশা কিন্তু প্লেন না, সাইড দেন!', en: 'Mama, a rickshaw is not a plane. Give me some room!' },
+  35: { bn: 'রিকশা শুয়ে পড়ছে, এখন আমিও শুই!', en: 'The rickshaw is lying down. Now I will too!' },
+  36: { bn: 'ভাড়া কিন্তু অর্ধেক দিব!', en: 'I am only paying half the fare!' },
+  37: { bn: 'বাস থামবে না, আপনি থামেন!', en: 'The bus will not stop. You stop!' },
+  38: { bn: 'মিটার নষ্ট, কিন্তু হর্ন ঠিক আছে!', en: 'The meter is broken, but the horn is fine!' },
+  40: { bn: 'এই জ্যামে বসে আমার দাড়ি গজায়ে গেল!', en: 'I grew a beard sitting in this jam!' },
+  41: { bn: 'জামাই আসছে, রাস্তা ছাড়েন, পোলাও ঠান্ডা হয়!', en: 'The groom is coming! Clear the road, the polao is getting cold!' },
   42: { bn: 'ওই প্লাস্টিক, বামে চাপ!', en: 'Hey, plastic! Squeeze left!' },
   43: { bn: 'ওই ভ্যান, বামে চাপ! ডানে বাস, পিছেও বাস!', en: 'Hey, van! Squeeze left! Bus on the right, bus behind too!' },
   44: { bn: 'ওস্তাদ, আস্তে! সামনে ভ্যান, ভিতরে হিরো!', en: 'Slowly, boss! A van ahead, with a hero in it!' },
@@ -88,6 +111,20 @@ export const MOMENTS: Record<Moment, { by: Speaker; files: number[]; /** A more 
   hornAtBus: { by: 'driver', files: [50, 51], weight: 2, rest: 12, wait: 0.25 },
   // You drive on while the officer holds your road back.
   police: { by: 'police', files: [58], weight: 2, rest: 14, wait: 0.05 },
+  // The sellers and their carts.
+  fuchkaCart: { by: 'fuchkawala', files: [26, 27, 28], weight: 3, rest: 5, wait: 0.55 },
+  jhalmuriCart: { by: 'jhalmuriwala', files: [29, 30], weight: 3, rest: 5, wait: 0.55 },
+  cartFine: { by: 'fuchkawala', files: [32], weight: 3, rest: 30, wait: 0.7 },
+  fuchkaCall: { by: 'fuchkawala', files: [33], weight: 1, rest: 40, wait: 0 },
+  shopHit: { by: 'shopkeeper', files: [31], weight: 3, rest: 25, wait: 0.4 },
+  // More of the road.
+  rickshawClose: { by: 'oldPuller', files: [34], weight: 2, rest: 25, wait: 0 },
+  rickshawDown: { by: 'oldPuller', files: [35], weight: 3, rest: 12, wait: 0.8 },
+  riderDown: { by: 'rider', files: [36], weight: 3, rest: 12, wait: 0.8 },
+  busPasses: { by: 'helper', files: [37], weight: 2, rest: 30, wait: 0 },
+  cngHorn: { by: 'cngToo', files: [38], weight: 2, rest: 25, wait: 0.35 },
+  jamWait: { by: 'stuck', files: [40], weight: 1, rest: 40, wait: 0 },
+  wedding: { by: 'guest', files: [41], weight: 2, rest: 40, wait: 0 },
   // The helper who hangs in the door of the bus.
   busHonk: { by: 'helper', files: [42, 43, 44], weight: 2, rest: 7, wait: 0.3 },
   busHit: { by: 'helper', files: [48], weight: 3, rest: 15, wait: 0.35 },

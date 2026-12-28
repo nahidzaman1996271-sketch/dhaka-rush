@@ -1,6 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { CRATES, FEEL, type Van } from '../sim/van';
-import { Kit } from './kit';
+import { joinAlike, Kit } from './kit';
 import { LOOK } from './look';
 import { Driver } from './driver';
 import { flat, part } from './parts';
@@ -104,9 +104,11 @@ export class VanView {
     this.cargo.position.set(0, 0.85, -0.78);
     for (let n = 0; n < CRATES; n++) {
       const crate = makeCrate();
+      joinAlike(crate);
       this.crates.push(crate);
       this.cargo.add(crate);
     }
+    joinAlike(body);
     this.parts = new VanParts(body, this.rubbers, WHEEL);
     // Shade under the van, where the sky can't reach.
     const under = new Mesh(new PlaneGeometry(2.5, 4.1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: soft(), color: '#0d0b0c', transparent: true, opacity: 0.75, depthWrite: false }));

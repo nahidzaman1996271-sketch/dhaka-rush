@@ -1,3 +1,4 @@
+import { PHONE } from '../device';
 import { type BufferGeometry, CircleGeometry, CylinderGeometry, Group, InstancedMesh, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SphereGeometry, TorusGeometry } from 'three';
 import { BLOCKS, PITCH, roadAt, type City } from '../sim/city';
 import { seeded, type Vec } from '../sim/math';
@@ -104,8 +105,10 @@ type Spot = Vec & { y?: number; turn?: number };
 const AREA = PITCH * 1.5;
 /** Copies of one shape, grouped by part of the city, so the parts you can't see cost nothing. */
 function many(shape: BufferGeometry, material: MeshStandardMaterial, spots: readonly Spot[], casts = true) {
-  const areas = new Map<string, Spot[]>(), root = new Group(), o = new Object3D();
-  for (const p of spots) { const key = `${Math.floor(p.x / AREA)},${Math.floor(p.z / AREA)}`; areas.set(key, [...(areas.get(key) ?? []), p]); }
+  const areas = new Map<string, Spot[]>(), root = new Group(), o = new Object3D(), light = shape.attributes.position.count < 1200;
+  // On a phone every separate group costs more than the few extra triangles of a small shape.
+  const area = PHONE && light ? AREA * 3 : AREA;
+  for (const p of spots) { const key = `${Math.floor(p.x / area)},${Math.floor(p.z / area)}`; areas.set(key, [...(areas.get(key) ?? []), p]); }
   for (const part of areas.values()) {
     const mesh = new InstancedMesh(shape, material, part.length);
     part.forEach((p, n) => { o.position.set(p.x, p.y ?? 0, p.z); o.rotation.y = p.turn ?? 0; o.updateMatrix(); mesh.setMatrixAt(n, o.matrix); });

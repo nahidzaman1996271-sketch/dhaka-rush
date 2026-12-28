@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Euler, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Mesh, type Object3D, Quaternion, TorusGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Three = [number, number, number];
@@ -29,4 +29,18 @@ export class Kit {
   ball(color: string, radius: number, at: Three, size: Three = [1, 1, 1], detail = 1) { return this.add(new IcosahedronGeometry(radius, detail), color, at, [at[0] * 7, at[2] * 9, 0], size); }
 
   build() { return mergeGeometries(this.parts)!; }
+}
+
+/** Joins the meshes directly inside `group` that share a material and never move alone. It looks the same and is drawn in one go. */
+export function joinAlike(group: Object3D) {
+  const alike = new Map<unknown, Mesh[]>();
+  for (const o of group.children) if (o instanceof Mesh && !o.children.length) alike.set(o.material, [...(alike.get(o.material) ?? []), o]);
+  for (const [first, ...rest] of alike.values()) {
+    if (!rest.length) continue;
+    const shapes = [first, ...rest].map(m => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); }), one = mergeGeometries(shapes);
+    if (!one) continue;
+    first.geometry = one;
+    first.position.set(0, 0, 0); first.rotation.set(0, 0, 0); first.scale.set(1, 1, 1);
+    group.remove(...rest);
+  }
 }

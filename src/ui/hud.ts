@@ -1,3 +1,4 @@
+import { PHONE } from '../device';
 import { HALF, type City } from '../sim/city';
 import { distance, wrapAngle } from '../sim/math';
 import type { Run } from '../sim/run';
@@ -66,8 +67,10 @@ export class Hud {
     this.text('away', away < 8 ? 'Stop in the ring' : `${Math.round(away)} m`);
     if (this.noteTimer > 0 && (this.noteTimer -= dt) <= 0) $('note').classList.remove('on');
     if (this.newsTimer > 0 && !run.talk && (this.newsTimer -= dt) <= 0) $('news').classList.remove('on');
-    this.drawMap(run);
+    // Drawing the map is slow on a phone, and there it is small.
+    if (!PHONE || this.turns++ % 3 === 0) this.drawMap(run);
   }
+  private turns = 0;
 
   /** The van stays in the middle and always points up. The city turns round it. */
   private drawMap({ van, stop, traffic, director }: Run) {

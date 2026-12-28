@@ -16,8 +16,8 @@ export interface TalkHooks {
 
 /** The small words round the talk, in the language of the talk. */
 const WORDS = {
-  en: { patience: 'Patience', offer: 'Offer', own: 'Or type your own answer', send: 'Say it', keys: (n: number) => `Press 1 to ${n}, or Enter to type.`, ai: { unknown: '', on: 'An AI plays this customer.', off: 'AI is off: written lines.', busy: 'AI is busy: written lines.' } },
-  bn: { patience: 'ধৈর্য', offer: 'দর', own: 'অথবা নিজের কথা লিখুন', send: 'বলুন', keys: (n: number) => `১ থেকে ${n.toLocaleString('bn-BD')} চাপুন, লিখতে Enter।`, ai: { unknown: '', on: 'এই চরিত্রে কথা বলছে AI।', off: 'AI বন্ধ: লেখা সংলাপ।', busy: 'AI ব্যস্ত: লেখা সংলাপ।' } },
+  en: { patience: 'Patience', offer: 'Offer', own: 'Or type your own answer', send: 'Say it', tap: 'Tap an answer.', keys: (n: number) => `Press 1 to ${n}, or Enter to type.`, ai: { unknown: '', on: 'An AI plays this customer.', off: 'AI is off: written lines.', busy: 'AI is busy: written lines.' } },
+  bn: { patience: 'ধৈর্য', offer: 'দর', own: 'অথবা নিজের কথা লিখুন', send: 'বলুন', tap: 'একটা উত্তর বেছে নিন।', keys: (n: number) => `১ থেকে ${n.toLocaleString('bn-BD')} চাপুন, লিখতে Enter।`, ai: { unknown: '', on: 'এই চরিত্রে কথা বলছে AI।', off: 'AI বন্ধ: লেখা সংলাপ।', busy: 'AI ব্যস্ত: লেখা সংলাপ।' } },
 };
 
 /** The words of a bargain. It asks the rules for every price and never works one out itself. */
@@ -148,7 +148,7 @@ export class TalkPanel {
     }));
     // Says honestly who is answering.
     const words = WORDS[lang];
-    $('talk-hint').textContent = `${words.keys(this.answers.length)} ${words.ai[aiState]}`;
+    $('talk-hint').textContent = `${document.body.hasAttribute('data-touch') ? words.tap : words.keys(this.answers.length)} ${words.ai[aiState]}`;
     $('talk-patience').textContent = words.patience; $('talk-offers').textContent = words.offer; $('talk-send').textContent = words.send;
     $<HTMLInputElement>('talk-say').placeholder = words.own;
     $('talk-language').textContent = lang === 'en' ? 'বাংলায় কথা বলুন' : 'Talk in English';
