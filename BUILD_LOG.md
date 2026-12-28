@@ -46,3 +46,5 @@
 - Robot driver, 10 runs each: 4.6 deliveries and ৳326 without parts, 5.6 deliveries and ৳357 with all of them. Ropes alone cut lost crates from 0.48 to 0.02 per delivery. The motor alone makes more deliveries but loses more crates. Small samples.
 - A free drive no longer counts as a best run, because it has no clock.
 - 102 checks pass.
+
+- Wrote 41 original Bangla street lines (Claude Code) for the team to record on a phone, in `voices/script.txt`. No lines are taken from films or other games. Nothing is recorded yet.

@@ -6,3 +6,6 @@ dist/
 .npmrc
 .claude/
 CLAUDE.md
+
+# Raw recordings stay on this computer; only the cut lines go in the game
+voices/raw/
