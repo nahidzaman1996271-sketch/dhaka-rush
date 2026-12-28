@@ -39,7 +39,7 @@ export const straw = () => {
 };
 
 /** Planks with grain, knots and nails. */
-export const planks = () => paint(256, 128, (c, w, h) => {
+export const planks = () => sharp(256, 128, (c, w, h) => {
   const random = seeded(21);
   c.fillStyle = '#d9d2c8'; c.fillRect(0, 0, w, h);
   for (let n = 0; n < 150; n++) {
@@ -52,16 +52,42 @@ export const planks = () => paint(256, 128, (c, w, h) => {
   for (const x of [14, w - 14]) for (const y of [28, 100]) { c.beginPath(); c.arc(x, y, 3.4, 0, 7); c.fill(); }
 });
 
-/** A leafy branch on a clear background. Many of these make one tree. */
-export const leaves = () => paint(256, 256, c => {
+/** Left: a leafy twig. Right: a coconut frond. Both on a clear background, with a vein in every leaf. */
+export const leaves = () => paint(1024, 512, c => {
   const random = seeded(5);
-  for (let n = 0; n < 230; n++) {
-    const a = random() * 7, far = Math.sqrt(random()) * 104, light = 0.45 + random() * 0.55;
-    c.save(); c.translate(128 + Math.cos(a) * far, 128 + Math.sin(a) * far); c.rotate(random() * 7);
-    c.fillStyle = `rgb(${200 * light + 40},${215 * light + 35},${150 * light + 40})`;
-    c.beginPath(); c.ellipse(0, 0, 13, 5.5, 0, 0, 7); c.fill(); c.restore();
+  const leaf = (long: number, wide: number, light: number) => {
+    const g = c.createLinearGradient(0, -wide, 0, wide), rgb = (k: number) => `rgb(${225 * light * k},${235 * light * k},${165 * light * k})`;
+    g.addColorStop(0, rgb(1.05)); g.addColorStop(0.49, rgb(0.92)); g.addColorStop(0.51, rgb(0.72)); g.addColorStop(1, rgb(0.82));
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(long * 0.4, -wide * 1.5, long, 0); c.quadraticCurveTo(long * 0.4, wide * 1.5, 0, 0); c.fill();
+    c.strokeStyle = `rgba(245,250,200,${0.5 * light})`; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, 0); c.lineTo(long * 0.95, 0); c.stroke();
+  };
+  c.save(); c.beginPath(); c.rect(0, 0, 510, 512); c.clip();
+  for (let b = 0; b < 15; b++) {
+    const a = b * 2.4, ends = 120 + random() * 95, x = 256 + Math.cos(a) * 26, y = 256 + Math.sin(a) * 26;
+    c.save(); c.translate(x, y); c.rotate(a + (random() - 0.5) * 0.5);
+    c.strokeStyle = '#8b7a55'; c.lineWidth = 3; c.beginPath(); c.moveTo(-30, 0); c.lineTo(ends * 0.9, 0); c.stroke();
+    for (let at = 12; at < ends; at += 15) for (const s of [-1, 1]) { c.save(); c.translate(at, 0); c.rotate(s * (0.75 + random() * 0.35)); leaf(42 + random() * 15, 9 + random() * 3, 0.6 + random() * 0.42); c.restore(); }
+    c.save(); c.translate(ends * 0.9, 0); leaf(46, 11, 1); c.restore();
+    c.restore();
+  }
+  c.restore();
+  c.strokeStyle = '#a99a5e'; c.lineWidth = 9; c.beginPath(); c.moveTo(768, 512); c.lineTo(768, 6); c.stroke();
+  for (let y = 505; y > 10; y -= 9) {
+    const t = 1 - y / 512, long = 232 * Math.sin(Math.min(1, 0.25 + t * 1.6) * Math.PI * 0.5) * (1 - t * t * 0.72);
+    for (const s of [-1, 1]) { const v = 0.62 + random() * 0.4; c.strokeStyle = `rgb(${190 * v},${205 * v},${118 * v})`; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(768, y); c.quadraticCurveTo(768 + s * long * 0.5, y - 26, 768 + s * long, y - 12 + random() * 8); c.stroke(); }
   }
 }, false);
+
+/** Rough bark with long cracks. */
+export const bark = () => paint(256, 256, (c, w, h) => {
+  const random = seeded(17);
+  c.fillStyle = '#7d6a55'; c.fillRect(0, 0, w, h);
+  for (let n = 0; n < 420; n++) {
+    const x = random() * w, y = random() * h, v = 50 + random() * 110, long = 14 + random() * 46;
+    c.strokeStyle = `rgba(${v},${v * 0.86},${v * 0.7},.65)`; c.lineWidth = 1 + random() * 4;
+    for (const dy of [0, -h]) { c.beginPath(); c.moveTo(x, y + dy); c.quadraticCurveTo(x + random() * 9 - 4.5, y + dy + long / 2, x + random() * 6 - 3, y + dy + long); c.stroke(); }
+  }
+});
 
 /** A soft round spot for dust and for the shade under the van. */
 export const soft = () => paint(64, 64, c => {
@@ -69,6 +95,9 @@ export const soft = () => paint(64, 64, c => {
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   c.fillStyle = g; c.fillRect(0, 0, 64, 64);
 }, false);
+
+/** The same picture with twice as many points each way. */
+const sharp = (w: number, h: number, draw: Paint, repeat = true) => paint(w * 2, h * 2, c => { c.scale(2, 2); draw(c, w, h); }, repeat);
 
 function paint(w: number, h: number, draw: Paint, repeat = true): CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -83,7 +112,7 @@ function paint(w: number, h: number, draw: Paint, repeat = true): CanvasTexture 
 }
 
 /** Two window bays, one floor high. White walls take the colour of each building. */
-export const facade = () => paint(512, 256, (c, w, h) => {
+export const facade = () => sharp(512, 256, (c, w, h) => {
   c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
   c.fillStyle = '#d9d2c8'; c.fillRect(0, 0, w, 10);
   c.fillStyle = 'rgba(90,75,60,.10)';
@@ -110,7 +139,7 @@ export const facade = () => paint(512, 256, (c, w, h) => {
 });
 
 /** Four shop fronts side by side: two shutters, one open shop, one tea stall. */
-export const shops = () => paint(1024, 256, (c, w, h) => {
+export const shops = () => sharp(1024, 256, (c, w, h) => {
   c.fillStyle = '#8d8274'; c.fillRect(0, 0, w, h);
   const shutter = (x: number, color: string) => {
     c.fillStyle = color; c.fillRect(x + 16, 62, 224, 194);
@@ -123,19 +152,28 @@ export const shops = () => paint(1024, 256, (c, w, h) => {
     for (let y = 92; y < 190; y += 34) {
       for (let at = x + 26; at < x + 226;) {
         const ww = 8 + random() * 14, hh = 12 + random() * 14;
-        c.fillStyle = shelf[Math.floor(random() * shelf.length)]; c.fillRect(at, y + 26 - hh, ww, hh);
+        const top = y + 26 - hh, bottle = random() < 0.35;
+        c.fillStyle = shelf[Math.floor(random() * shelf.length)];
+        if (bottle) { c.fillRect(at + 1, top + 5, ww - 2, hh - 5); c.fillRect(at + ww * 0.32, top - 1, ww * 0.36, 7); c.fillStyle = '#3b3430'; c.fillRect(at + ww * 0.3, top - 3, ww * 0.4, 3); } else c.fillRect(at, top, ww, hh);
+        c.fillStyle = 'rgba(255,248,230,.75)'; c.fillRect(at + 2, top + hh * 0.45, ww - 4, hh * 0.28);
+        c.fillStyle = 'rgba(60,30,25,.7)'; c.fillRect(at + 3.5, top + hh * 0.55, ww - 7, 1.4);
+        c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(at + 1.4, top + 5, 1.6, hh - 6);
+        c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(at + ww - 1.6, top + 3, 1.6, hh - 3);
         at += ww + 3;
       }
       c.fillStyle = '#7d5f43'; c.fillRect(x + 22, y + 26, 212, 4);
     }
+    // Packets on strings, the way small shops hang them.
+    for (let k = 0; k < 9; k++) { const px = x + 30 + k * 24, long = 14 + random() * 16; c.strokeStyle = '#a89a86'; c.lineWidth = 1; c.beginPath(); c.moveTo(px, 62); c.lineTo(px, 62 + long); c.stroke(); c.fillStyle = shelf[k % shelf.length]; for (let q = 0; q < 2; q++) c.fillRect(px - 4.5, 66 + q * 11, 9, 9); }
     c.fillStyle = '#9a7350'; c.fillRect(x + 16, 200, 224, 56);
     c.fillStyle = '#7f5d40'; c.fillRect(x + 16, 200, 224, 7);
     const g = c.createRadialGradient(x + 128, 74, 4, x + 128, 74, 110);
     g.addColorStop(0, 'rgba(255,214,140,.55)'); g.addColorStop(1, 'rgba(255,214,140,0)');
     c.fillStyle = g; c.fillRect(x + 16, 62, 224, 140);
   };
-  shutter(0, '#8b9490'); open(256, ['#c9a24b', '#b5533f', '#d9d0ba', '#7f9478']);
-  shutter(512, '#97705a'); open(768, ['#d9d0ba', '#a77a4c', '#d9d0ba', '#8d5f43']);
+  const lock = (x: number) => { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x + 112, 236, 32, 7); c.fillStyle = '#c9b26a'; c.fillRect(x + 122, 241, 12, 10); c.fillStyle = 'rgba(110,60,35,.22)'; for (const [rx, ry, rw, rh] of [[30, 190, 34, 60], [190, 170, 22, 80], [96, 214, 60, 38]]) c.fillRect(x + rx, ry, rw, rh); };
+  shutter(0, '#8b9490'); lock(0); open(256, ['#c9a24b', '#b5533f', '#d9d0ba', '#7f9478']);
+  shutter(512, '#97705a'); lock(512); open(768, ['#d9d0ba', '#a77a4c', '#d9d0ba', '#8d5f43']);
 });
 
 /** Made-up shops only. No real brands. */
@@ -146,7 +184,7 @@ export const signUv = (n: number): [number, number, number, number] => {
   const col = n % 2, row = Math.floor(n / 2);
   return [col / 2, 1 - (row + 1) / 8, (col + 1) / 2, 1 - row / 8];
 };
-export const signs = () => paint(1024, 1024, (c, w, h) => {
+export const signs = () => sharp(1024, 1024, (c, w, h) => {
   NAMES.forEach((name, n) => {
     const x = (n % 2) * (w / 2), y = Math.floor(n / 2) * (h / 8);
     c.fillStyle = LOOK.signs[n % LOOK.signs.length]; c.fillRect(x, y, w / 2, h / 8);
@@ -159,7 +197,7 @@ export const signs = () => paint(1024, 1024, (c, w, h) => {
 }, false);
 
 /** Hand-painted rickshaw panel: flowers and a border. Original, drawn here. */
-export const vanArt = () => paint(512, 128, (c, w, h) => {
+export const vanArt = () => sharp(512, 128, (c, w, h) => {
   c.fillStyle = LOOK.vanRed; c.fillRect(0, 0, w, h);
   c.fillStyle = LOOK.vanYellow;
   c.fillRect(0, 0, w, 9); c.fillRect(0, h - 9, w, 9);
@@ -181,3 +219,22 @@ export const gravel = () => paint(512, 512, (c, w, h) => {
   c.strokeStyle = 'rgba(20,20,20,.8)'; c.lineWidth = 2;
   for (let n = 0; n < 5; n++) { let x = 60 + random() * 390, y = 60 + random() * 390; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 7; k++) c.lineTo((x += (random() - 0.5) * 44), (y += (random() - 0.5) * 44)); c.stroke(); }
 });
+
+/** Boards on the food carts. Made-up names; fuchka first, then jhalmuri. */
+export const stallSigns = (n: number) => sharp(512, n < 2 ? 102 : 116, (c, w, h) => {
+  c.fillStyle = [LOOK.vanRed, LOOK.signs[1], LOOK.vanBody, LOOK.vanRed][n]; c.fillRect(0, 0, w, h);
+  c.strokeStyle = LOOK.vanYellow; c.lineWidth = 6; c.strokeRect(7, 7, w - 14, h - 14);
+  c.fillStyle = LOOK.vanYellow;
+  for (const x of [38, w - 38]) { for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; c.beginPath(); c.ellipse(x + Math.cos(a) * 11, h / 2 + Math.sin(a) * 11, 8, 4.5, a, 0, 7); c.fill(); } }
+  c.fillStyle = '#fff4dc'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '700 58px "Nirmala UI", "Noto Sans Bengali", sans-serif';
+  c.fillText(['ফুচকা ও চটপটি', 'টক ঝাল ফুচকা', 'ঝালমুড়ি', 'ঝাল ঝালমুড়ি'][n], w / 2, h / 2 + 5);
+}, false);
+
+/** The name board on the back of the van. */
+export const vanPlate = () => sharp(256, 77, (c, w, h) => {
+  c.fillStyle = LOOK.vanYellow; c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#241f1c'; c.lineWidth = 4; c.strokeRect(6, 6, w - 12, h - 12);
+  c.fillStyle = '#241f1c'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 36px "Nirmala UI", "Noto Sans Bengali", sans-serif';
+  c.fillText('ঢাকা রাশ ১১', w / 2, h / 2 + 3);
+}, false);

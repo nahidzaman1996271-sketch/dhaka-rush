@@ -75,10 +75,22 @@ export function madeMoves(model: Omit<Model, 'strips' | 'table'>): Record<MadeMo
     const s = Math.sin((f / 8) * Math.PI * 2) * 5;
     return rest(joints, bend(joints, stand, { Pelvis: [12], Spine: [18], Spine2: [24], Head: [2 + s], L_Thigh: [-48, 9], R_Thigh: [-26, -11], L_Calf: [26, 5], R_Calf: [34, -6], L_Foot: [0, 4], R_Foot: [6, -4], L_UpperArm: [-52 + s, 16], L_Forearm: [-138 - s, -6], L_Hand: [-150], R_UpperArm: [-60 - s, -16], R_Forearm: [-146 + s, 6], R_Hand: [-158] }), 0);
   });
+  // Mixing with one hand while the other holds the tin.
+  const serve = Array.from({ length: 25 }, (_, f) => {
+    const a = (f / 24) * Math.PI * 2, s = Math.sin(a * 3), c = Math.cos(a * 3), slow = Math.sin(a);
+    return rest(joints, bend(joints, stand, { Spine: [5], Spine1: [9 + slow * 2], Spine2: [13 + slow * 2, 0, s * 3], Neck: [16], Head: [20 + slow * 5, 0, slow * 14], L_UpperArm: [-14, 9], L_Forearm: [-74, -14], L_Hand: [-80, -14], R_UpperArm: [-22 + c * 7, -10 + s * 5], R_Forearm: [-66 + c * 9, 14 + s * 12], R_Hand: [-58, 14] }), 0);
+  });
+  // A plate in the left hand; the right hand goes up to the mouth and down again.
+  const eat = Array.from({ length: 33 }, (_, f) => {
+    const t = f / 32, up = Math.max(0, Math.sin(t * Math.PI * 2)) ** 0.7, chew = Math.sin(t * Math.PI * 14) * (t > 0.4 ? 1.6 : 0);
+    return rest(joints, bend(joints, stand, { Spine2: [5 + up * 3], Neck: [10 - up * 4], Head: [18 - up * 14 + chew], L_UpperArm: [-20, 7], L_Forearm: [-84, -20], L_Hand: [-88, -20], R_UpperArm: [-24 - up * 28, -8 - up * 6], R_Forearm: [-78 - up * 66, 18 + up * 6], R_Hand: [-82 - up * 70, 20] }), 0);
+  });
   return {
     fly: { poses: Array.from({ length: 17 }, (_, f) => bend(joints, stand, flail(f / 16))), seconds: 0.62, travel: 0 },
     lie: { poses: [flat, flat], seconds: 1, travel: 0 },
     rise: { poses: rise, seconds: 1.7, travel: 0 },
     dodge: { poses: duck, seconds: 0.4, travel: 0 },
+    serve: { poses: serve, seconds: 4.2, travel: 0 },
+    eat: { poses: eat, seconds: 3.4, travel: 0 },
   };
 }

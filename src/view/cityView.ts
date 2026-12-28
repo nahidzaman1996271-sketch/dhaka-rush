@@ -1,10 +1,14 @@
-import { BufferGeometry, type CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, Vector3 } from 'three';
-import { BLOCKS, HALF, PITCH, ROAD, roadAt, type Building, type City } from '../sim/city';
+import { BufferGeometry, type CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry } from 'three';
+import { BLOCK, BLOCKS, HALF, PITCH, POND, pondOf, ROAD, roadAt, type Building, type City } from '../sim/city';
 import { seeded, type Random, type Vec } from '../sim/math';
+import { Kit } from './kit';
 import { LOOK } from './look';
 import { MeshBuilder } from './mesh';
-import { bumps, plain as asNumbers, weather } from './surfaces';
-import { facade, gravel, leaves, SIGN_COUNT, shops, signs, signUv } from './textures';
+import { ownLight } from './night';
+import { makeCoolers, makeStreet, POLE } from './street';
+import { bumps, clock, noise, plain as asNumbers, weather } from './surfaces';
+import { facade, gravel, SIGN_COUNT, shops, signs, signUv } from './textures';
+import { makeGrass, makeTrees } from './trees';
 
 const FLOOR = 3.2;
 const SHOP = 3.5;
@@ -14,10 +18,13 @@ const BAY = 3.2;
 export function makeCityView(city: City): Group {
   const root = new Group(), random = seeded(77);
   root.add(...makeGround(city), ...makeBuildings(city, random));
-  const poles = makePoles(city.poles), trees = makeTrees(city.trees, random);
   // Things that hide other things are drawn first. The road costs the most for each pixel, so it comes nearly last.
-  for (const m of [poles, ...trees]) m.renderOrder = 2;
-  root.add(...trees, poles, makeWires(city.poles));
+  root.add(makeTrees(city.trees), makeStreet(city), makeWires(city.poles), ...makePonds(city, random));
+  for (const b of city.blocks.filter(b => b.kind === 'park')) {
+    const pond = pondOf(b), tufts: Vec[] = [];
+    while (tufts.length < 1500) { const p = { x: b.minX + 2.6 + random() * (BLOCK - 5.2), z: b.minZ + 2.6 + random() * (BLOCK - 5.2) }; if (p.x < pond.minX - 1.3 || p.x > pond.maxX + 1.3 || p.z < pond.minZ - 1.3 || p.z > pond.maxZ + 1.3) tufts.push(p); }
+    root.add(makeGrass(tufts));
+  }
   return root;
 }
 
@@ -42,7 +49,6 @@ function makeGround(city: City) {
       flat.top({ minX: b.minX + 2.5, maxX: b.maxX - 2.5, minZ: b.minZ + 2.5, maxZ: b.maxZ - 2.5 }, 0.15, LOOK.grass);
       const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2;
       flat.top({ minX: x - 9, maxX: x + 9, minZ: z - 9, maxZ: z + 9 }, 0.16, LOOK.footpath);
-      flat.top({ minX: x - 7.6, maxX: x + 7.6, minZ: z - 7.6, maxZ: z + 7.6 }, 0.17, LOOK.pond);
     }
   }
   for (const l of city.lanes) flat.top(l, 0.145, LOOK.lane);
@@ -60,13 +66,14 @@ function makeGround(city: City) {
       }
     }
   }
+  kerbs(city, flat);
   road.renderOrder = 5;
-  return [road, ordered(4, flat.build(), weather(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'wall'))];
+  return [road, ordered(4, flat.build(), weather(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'paving'))];
 }
 
 function makeBuildings(city: City, random: Random) {
   const walls = new MeshBuilder(), fronts = new MeshBuilder(), plain = new MeshBuilder(), boards = new MeshBuilder();
-  const tanks: Matrix4[] = [];
+  const tanks: Matrix4[] = [], coolers: Parameters<typeof makeCoolers>[0][number][] = [];
   const tint = new Color(), place = new Object3D();
 
   for (const b of city.buildings) {
@@ -80,18 +87,19 @@ function makeBuildings(city: City, random: Random) {
       if (!facesStreet(b, side, city)) continue;
       fronts.wall(side, b, 0.13, SHOP, '#ffffff', [shift / 4, 0, (shift + bays) / 4, 1]);
       dressShops(b, side, width, bays, random, boards, plain);
+      dressWindows(b, side, width, bays, shift, tint, random, plain, coolers);
     }
     plain.top(b, height, LOOK.roof);
     addRoof(b, height, tint, random, plain, place, tanks);
   }
 
   // The painted picture also gives the bumps and the shine: frames stand out, glass sits back and reflects the sky.
-  const painted = (map: CanvasTexture, depth: number) => weather(new MeshStandardMaterial({ map, normalMap: bumps(map.image, depth), roughnessMap: asNumbers(map.image), vertexColors: true, roughness: 1 }), 'wall');
+  const painted = (map: CanvasTexture, depth: number, kind: 'rooms' | 'shops') => weather(new MeshStandardMaterial({ map, normalMap: bumps(map.image, depth), roughnessMap: asNumbers(map.image), vertexColors: true, roughness: 1 }), kind);
   const dull = weather(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'wall');
   const tankMesh = new InstancedMesh(new CylinderGeometry(0.75, 0.8, 1.5, 12), new MeshStandardMaterial({ color: LOOK.tank, roughness: 0.6 }), tanks.length);
   tanks.forEach((m, n) => tankMesh.setMatrixAt(n, m));
   tankMesh.castShadow = true;
-  return [ordered(3, walls.build(), painted(facade(), 3), true), ordered(2, fronts.build(), painted(shops(), 2), true), still(plain.build(), dull, true), still(boards.build(), new MeshStandardMaterial({ map: signs(), vertexColors: true, roughness: 0.45 })), tankMesh];
+  return [ordered(3, walls.build(), painted(facade(), 3, 'rooms'), true), ordered(2, fronts.build(), painted(shops(), 2, 'shops'), true), still(plain.build(), dull, true), still(boards.build(), ownLight(new MeshStandardMaterial({ map: signs(), vertexColors: true, roughness: 0.45 }), 0.55)), tankMesh, makeCoolers(coolers)];
 }
 
 /** True if there is open ground in front of this side. */
@@ -157,55 +165,6 @@ function addRoof(b: Building, y: number, tint: Color, random: Random, plain: Mes
   }
 }
 
-function instances(geometry: BufferGeometry, color: string, spots: readonly Vec[], set: (o: Object3D, p: Vec) => void) {
-  const mesh = new InstancedMesh(geometry, new MeshStandardMaterial({ color, roughness: 0.95 }), spots.length), o = new Object3D();
-  spots.forEach((p, n) => { set(o, p); o.updateMatrix(); mesh.setMatrixAt(n, o.matrix); });
-  mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
-}
-
-function makeTrees(trees: readonly Vec[], random: Random) {
-  const crowns = trees.flatMap(t => Array.from({ length: 3 }, (_, n) => ({ x: t.x + (random() - 0.5) * 2.4, z: t.z + (random() - 0.5) * 2.4, y: 4.6 + n * 0.8, s: 1.5 + random() * 0.8 })));
-  const crown = instances(crownShape(random), LOOK.leaves, crowns, (o, p) => { const c = p as (typeof crowns)[number]; o.position.set(c.x, c.y, c.z); o.rotation.y = c.x * 9; o.scale.set(c.s * 1.15, c.s, c.s * 1.15); });
-  // Leaves right in front of the camera thin out, so a tree never hides the road.
-  crown.material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (length(vViewPosition) < 4. + 5. * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;');
-  };
-  Object.assign(crown.material, { map: leaves(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
-  return [
-    instances(new CylinderGeometry(0.16, 0.26, 4.4, 7), LOOK.trunk, trees, (o, p) => o.position.set(p.x, 2.2, p.z)),
-    crown,
-  ];
-}
-
-/** A ball of leafy cards. The light treats it as round, so it shades softly like a real tree. */
-function crownShape(random: Random) {
-  const position: number[] = [], normal: number[] = [], uv: number[] = [], color: number[] = [], index: number[] = [];
-  const card = new Object3D(), v = new Vector3();
-  for (let n = 0; n < 34; n++) {
-    const y = 1 - (2 * (n + 0.5)) / 34, a = n * 2.4, r = Math.sqrt(1 - y * y);
-    card.position.set(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(0.72);
-    card.rotation.set(random() * 6, random() * 6, random() * 6);
-    card.updateMatrix();
-    const at = position.length / 3;
-    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      v.set(x * 0.62, z * 0.62, 0).applyMatrix4(card.matrix);
-      const long = v.length() || 1, shade = 0.42 + 0.58 * Math.min(1, Math.max(0, v.y * 0.6 + 0.6));
-      position.push(v.x, v.y, v.z); normal.push(v.x / long, v.y / long, v.z / long); uv.push((x + 1) / 2, (z + 1) / 2); color.push(shade, shade, shade);
-    }
-    index.push(at, at + 1, at + 2, at, at + 2, at + 3);
-  }
-  const g = new BufferGeometry();
-  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2], ['color', color, 3]] as const) g.setAttribute(name, new Float32BufferAttribute(list, size));
-  g.setIndex(index);
-  return g;
-}
-
-const POLE = 7.6;
-function makePoles(poles: readonly Vec[]) {
-  return instances(new CylinderGeometry(0.1, 0.15, POLE, 8), LOOK.pole, poles, (o, p) => o.position.set(p.x, POLE / 2, p.z));
-}
-
 /** Dhaka's tangle of overhead wires: several sagging lines between neighbouring poles. */
 function makeWires(poles: readonly Vec[]) {
   const points: number[] = [];
@@ -224,9 +183,55 @@ function makeWires(poles: readonly Vec[]) {
   return new LineSegments(g, new LineBasicMaterial({ color: '#2c2a2b', transparent: true, opacity: 0.8 }));
 }
 
-export const propShapes = () => ({
-  crate: { geometry: new CylinderGeometry(0.42, 0.42, 0.5, 4, 1).rotateY(Math.PI / 4).translate(0, 0.25, 0), color: LOOK.wood },
-  basket: { geometry: new CylinderGeometry(0.4, 0.27, 0.34, 10).translate(0, 0.17, 0), color: '#c9a062' },
-  cone: { geometry: new ConeGeometry(0.24, 0.7, 10).translate(0, 0.35, 0), color: '#c8573a' },
-  stool: { geometry: new CylinderGeometry(0.24, 0.2, 0.42, 8).translate(0, 0.21, 0), color: '#4f7f8f' },
-});
+/** Ponds with small moving waves, a brick wall round them and lily leaves. */
+function makePonds(city: City, random: Random) {
+  const water = new MeshBuilder(), wall = new MeshBuilder(), pads = new Kit();
+  for (const b of city.blocks.filter(b => b.kind === 'park')) {
+    const p = pondOf(b), t = 0.3;
+    water.top(p, 0.24, '#ffffff');
+    for (const edge of [{ ...p, maxX: p.minX + t }, { ...p, minX: p.maxX - t }, { ...p, maxZ: p.minZ + t }, { ...p, minZ: p.maxZ - t }]) {
+      wall.box(edge, 0.1, 0.5, '#a5614a');
+      wall.box({ minX: edge.minX - 0.05, maxX: edge.maxX + 0.05, minZ: edge.minZ - 0.05, maxZ: edge.maxZ + 0.05 }, 0.5, 0.57, '#cbbfa8');
+    }
+    for (let n = 0; n < 34; n++) {
+      const x = p.minX + 1 + random() * (POND * 2 - 2) * 0.45 + (n % 2 ? POND * 0.95 : 0), z = p.minZ + 1 + random() * (POND * 2 - 2) * (n % 3 ? 0.4 : 1), r = 0.16 + random() * 0.2;
+      pads.add(new CylinderGeometry(r, r, 0.012, 12, 1, false, random() * 6, 5.8), ['#5d7d3a', '#6d8f45', '#4d6e33'][n % 3], [x, 0.25, z]);
+      if (n % 5 === 0) for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.28; pads.ball('#e9b7c4', 0.06, [x + Math.cos(a) * 0.06, 0.32, z + Math.sin(a) * 0.06], [0.5, 1.2, 0.5], 0); }
+    }
+  }
+  const look = new MeshStandardMaterial({ color: '#37564f', roughness: 0.07, metalness: 0.1 });
+  look.onBeforeCompile = s => {
+    s.uniforms.clock = clock; s.uniforms.grime = { value: noise() };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPond;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPond = position.xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float clock; uniform sampler2D grime; varying vec2 vPond;')
+      .replace('#include <normal_fragment_maps>', `vec2 wave = texture2D(grime, vPond * .11 + clock * vec2(.012, .007)).rg + texture2D(grime, vPond * .23 - clock * vec2(.009, .015)).ba - 1.;
+        normal = normalize(normal + (viewMatrix * vec4(wave.x, 0., wave.y, 0.)).xyz * .22);`);
+  };
+  return [ordered(4, water.build(), look), still(wall.build(), weather(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), 'wall'), true), still(pads.build(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }))];
+}
+
+/** Kerb stones painted in turns, light and dark. */
+function kerbs(city: City, flat: MeshBuilder) {
+  const long = 1.5, wide = 0.26, y = 0.137;
+  for (const b of city.blocks) for (let n = 0; n * long < BLOCK; n++) {
+    const c = n % 2 ? '#4a4643' : '#d6ccb6', a = n * long, e = a + long;
+    for (const [side, s] of [{ minX: b.minX + a, maxX: b.minX + e, minZ: b.maxZ - wide, maxZ: b.maxZ + 0.02 }, { minX: b.maxX - wide, maxX: b.maxX + 0.02, minZ: b.minZ + a, maxZ: b.minZ + e }, { minX: b.minX + a, maxX: b.minX + e, minZ: b.minZ - 0.02, maxZ: b.minZ + wide }, { minX: b.minX - 0.02, maxX: b.minX + wide, minZ: b.minZ + a, maxZ: b.minZ + e }].entries()) {
+      if (city.lanes.some(l => s.minX < l.maxX && s.maxX > l.minX && s.minZ < l.maxZ && s.maxZ > l.minZ)) continue;
+      flat.top(s, y, c); flat.wall(side, s, 0, y, c);
+    }
+  }
+}
+
+/** Sun shades over the windows of the lower floors, and air conditioners under some of them. */
+function dressWindows(b: Building, side: number, width: number, bays: number, shift: number, tint: Color, random: Random, plain: MeshBuilder, coolers: Parameters<typeof makeCoolers>[0][number][]) {
+  const bay = width / bays, turned = side === 1 || side === 2;
+  for (let f = 0; f < Math.min(b.floors - 1, 5); f++) for (let n = 0; n < bays; n++) {
+    if ((n + shift) % 2) continue;
+    // Pictures on two of the four sides run the other way.
+    const from = turned ? width - (n + 1) * bay : n * bay, mid = from + bay * 0.5, y = SHOP + f * FLOOR, reach = 0.42;
+    const s = cut(b, side, mid - bay * 0.31, mid + bay * 0.31), slab = side === 0 ? { ...s, minZ: b.maxZ, maxZ: b.maxZ + reach } : side === 1 ? { ...s, minX: b.maxX, maxX: b.maxX + reach } : side === 2 ? { ...s, minZ: b.minZ - reach, maxZ: b.minZ } : { ...s, minX: b.minX - reach, maxX: b.minX };
+    plain.box(slab, y + 2.56, y + 2.64, tint);
+    plain.quad([[slab.minX, y + 2.56, slab.minZ], [slab.maxX, y + 2.56, slab.minZ], [slab.maxX, y + 2.56, slab.maxZ], [slab.minX, y + 2.56, slab.maxZ]], tint);
+    if (random() < 0.24) coolers.push({ x: side === 1 ? b.maxX : side === 3 ? b.minX : (s.minX + s.maxX) / 2, z: side === 0 ? b.maxZ : side === 2 ? b.minZ : (s.minZ + s.maxZ) / 2, y: y + 0.6, turn: [0, Math.PI / 2, Math.PI, -Math.PI / 2][side] });
+  }
+}

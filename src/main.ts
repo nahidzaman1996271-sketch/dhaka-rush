@@ -2,7 +2,7 @@ import './style.css';
 import { InstancedMesh, type Object3D } from 'three';
 import { Sound } from './audio/sound';
 import { Input } from './input';
-import { loadSettings, saveSettings } from './settings';
+import { loadSettings, saveSettings, type Settings } from './settings';
 import { makeCity } from './sim/city';
 import { lerp, wrapAngle } from './sim/math';
 import { Robot } from './sim/robot';
@@ -13,13 +13,17 @@ import { ChaseCamera } from './view/chase';
 import { makeCityView } from './view/cityView';
 import { Dust, PropsView, StopView } from './view/effects';
 import { Crowd } from './view/people/crowd';
+import { makeHeadlight, setLamps } from './view/night';
 import { loadPeople } from './view/people/model';
 import { madeMoves } from './view/people/poses';
 import { Stage } from './view/stage';
+import { StallsView } from './view/stalls';
 import { VanView } from './view/vanView';
 
 const CITY = 11;
 const BEST = 'dhaka-rush-best';
+/** Seconds for one day and one night. */
+const DAY = 200;
 
 class Game {
   private stage = new Stage(document.querySelector('canvas#view')!);
@@ -27,7 +31,9 @@ class Game {
   private sound = new Sound();
   private input = new Input(code => this.press(code));
   private city = makeCity(CITY);
+  private stalls = new StallsView(this.city);
   private vanView = new VanView();
+  private headlight = makeHeadlight();
   private stopView = new StopView();
   private dust = new Dust();
   private propsView!: PropsView;
@@ -47,12 +53,15 @@ class Game {
   private overAt = 0;
 
   constructor() {
-    this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.dust.mesh);
+    this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.stalls.root, this.dust.mesh);
+    this.vanView.root.add(this.headlight, this.headlight.target);
     this.hud.drawCity(this.city);
     this.begin();
     this.robot = new Robot(0.6);
     this.hud.screen('title');
     for (const id of ['start', 'again', 'restart']) document.getElementById(id)!.onclick = () => this.play();
+    const sky = document.getElementById('set-sky') as HTMLSelectElement;
+    sky.onchange = () => { this.settings.sky = sky.value as Settings['sky']; saveSettings(this.settings); };
     document.getElementById('resume')!.onclick = () => this.pause(false);
     for (const name of ['sound', 'music', 'calm'] as const) {
       const box = document.getElementById(`set-${name}`) as HTMLInputElement;
@@ -79,10 +88,24 @@ class Game {
   }
 
   private applySettings() {
-    const { sound, music, calm } = this.settings;
-    for (const [name, on] of Object.entries(this.settings)) (document.getElementById(`set-${name}`) as HTMLInputElement).checked = on;
+    const { sound, music, calm, sky } = this.settings;
+    for (const name of ['sound', 'music', 'calm'] as const) (document.getElementById(`set-${name}`) as HTMLInputElement).checked = this.settings[name];
+    (document.getElementById('set-sky') as HTMLSelectElement).value = sky;
     this.sound.set(sound, music);
     this.stage.calm = this.chase.calm = calm;
+  }
+
+  /** Slides towards the wanted sky, so the lamps come on one evening and not in one frame. */
+  private turnSky(dt: number) {
+    const { sky } = this.settings, part = (this.time % DAY) / DAY;
+    // Day, sunset, night, sunrise.
+    const wanted = sky === 'day' ? 0 : sky === 'night' ? 1 : part < 0.4 ? 0 : part < 0.5 ? (part - 0.4) * 10 : part < 0.9 ? 1 : (1 - part) * 10;
+    const now = this.stage.night, step = dt / 2.5;
+    if (now === wanted) return;
+    const night = Math.abs(wanted - now) < step ? wanted : now + Math.sign(wanted - now) * step;
+    this.stage.setNight(night);
+    this.dust.setNight(night);
+    setLamps(night, this.headlight);
   }
 
   private pause(on: boolean) {
@@ -102,6 +125,7 @@ class Game {
 
   private press(code: string) {
     if (code === 'KeyM') { this.settings.sound = !this.settings.sound; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sound ? 'Sound on' : 'Sound off'); }
+    if (code === 'KeyN' && this.state !== 'pause') { this.settings.sky = this.stage.night > 0.5 ? 'day' : 'night'; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sky === 'day' ? 'Day' : 'Night'); }
     if (code === 'KeyR' && this.state === 'play') this.play();
     if (code === 'Escape' || code === 'KeyP') this.pause(this.state === 'play');
     if (code === 'Enter' && document.activeElement === document.body && (this.state === 'title' || (this.state === 'over' && this.time - this.overAt > 0.8))) this.play();
@@ -114,6 +138,7 @@ class Game {
     this.last = now;
     if (this.state === 'pause') { requestAnimationFrame(next => this.frame(next)); return; }
     this.time += dt;
+    this.turnSky(dt);
     if (now >= this.frozenUntil) this.spare += dt;
     let controls = this.state === 'play' ? this.input.read() : IDLE;
     while (this.spare >= STEP) {
@@ -127,7 +152,8 @@ class Game {
     const heading = this.before.heading + wrapAngle(van.heading - this.before.heading) * t;
     this.vanView.update(van, x, z, heading, this.time, dt);
     this.stopView.update(this.time);
-    this.propsView.update();
+    this.propsView.update(this.stage.camera);
+    this.stalls.update(this.run, this.stage.camera);
     this.peopleView.update(this.run.walkers, this.stopView.customers, this.stage.camera, dt);
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
     if (Math.abs(van.forward) > 7 && Math.random() < dt * 22) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
@@ -142,6 +168,11 @@ class Game {
   private react(e: GameEvent) {
     const live = this.state === 'play', { van } = this.run;
     if (e.type === 'delivered') this.stopView.move(this.run.stop, true);
+    if (e.type === 'cart') {
+      this.crash(Math.max(2, e.force * 0.6));
+      // A cloud of flour or puffed rice.
+      for (let n = 0; n < 16; n++) this.dust.puff(e.x + (Math.random() - 0.5) * 1.6, e.z + (Math.random() - 0.5) * 1.6, 0.35 + Math.random() * 0.3);
+    }
     if (e.type === 'over' && !live) { this.begin(); this.robot = new Robot(0.6); return; }
     if (e.type === 'hit') { this.crash(e.force); for (let n = 0; n < 5; n++) this.dust.puff(van.x + Math.sin(van.heading) * 1.4, van.z + Math.cos(van.heading) * 1.4, 0.35); }
     if (!live) return;
@@ -154,7 +185,12 @@ class Game {
       this.chase.bump(0.5);
       if (!this.settings.calm) this.frozenUntil = Math.max(this.frozenUntil, performance.now() + 55);
       if (e.fine) this.hud.pop('taka');
-      this.hud.note(`Watch out for people!${e.fine ? `\n-৳${e.fine}` : ''}`);
+      if (!e.withCart) this.hud.note(`Watch out for people!${e.fine ? `\n-৳${e.fine}` : ''}`);
+    }
+    if (e.type === 'cart') {
+      this.sound.smash(); this.sound.hit(e.force);
+      if (e.fine) this.hud.pop('taka');
+      this.hud.note(`${e.kind === 'fuchka' ? 'Fuchka' : 'Jhalmuri'} everywhere!${e.fine ? `\n-৳${e.fine}` : ''}`);
     }
     if (e.type === 'angry') this.sound.shout();
     if (e.type === 'scare' && this.time - this.lastShout > 0.35) { this.lastShout = this.time; this.sound.shout(); }

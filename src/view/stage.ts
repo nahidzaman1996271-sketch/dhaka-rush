@@ -1,7 +1,7 @@
 import { ACESFilmicToneMapping, BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, WebGLRenderer } from 'three';
 import { Film } from './film';
 import { LOOK } from './look';
-import { AIR, installHaze, noise, SUN } from './surfaces';
+import { AIR, clock, installHaze, noise, SUN } from './surfaces';
 
 installHaze();
 
@@ -20,6 +20,9 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   private sun = new DirectionalLight(LOOK.sun, 4.6);
   private sky = makeSky();
+  private roof = new HemisphereLight(LOOK.shade, LOOK.bounce, 0.75);
+  /** 0 is a sunny afternoon, 1 is a clear night. */
+  night = 0;
   private film: Film;
   private frames = 0;
   private spent = 0;
@@ -38,7 +41,7 @@ export class Stage {
     this.film = new Film(this.renderer);
     this.lightFromSky();
     this.scene.fog = new Fog(LOOK.haze, 18, 270);
-    this.scene.add(new HemisphereLight(LOOK.shade, LOOK.bounce, 0.75));
+    this.scene.add(this.roof);
     const { shadow } = this.sun;
     this.sun.castShadow = true;
     shadow.mapSize.set(2048, 2048);
@@ -49,6 +52,7 @@ export class Stage {
     shadow.bias = -0.0004;
     shadow.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target, this.sky);
+    this.setNight(0);
     // A paused game draws no new frames, so the last one is drawn again at the new size.
     addEventListener('resize', () => { this.resize(); if (this.last) this.render(...this.last); });
     this.resize();
@@ -92,9 +96,25 @@ export class Stage {
     this.resize();
   }
 
+  /** One light plays both the sun and the moon, so the shadows stay where they are. */
+  setNight(night: number) {
+    const mix = (day: number, dark: number) => day + (dark - day) * night;
+    this.night = night;
+    this.scene.fog!.color.setRGB(night, 0, 0);
+    this.sky.material.uniforms.night.value = night;
+    this.sun.color.set(LOOK.sun).lerp(DUSK, Math.min(1, night * 2)).lerp(MOON, Math.max(0, night * 2 - 1));
+    this.sun.intensity = mix(4.6, 0.75);
+    this.roof.color.set(LOOK.shade).lerp(MOON, night);
+    this.roof.groundColor.set(LOOK.bounce).lerp(MOON, night * 0.6);
+    this.roof.intensity = mix(0.75, 0.8);
+    this.scene.environmentIntensity = mix(0.75, 0.07);
+    this.renderer.toneMappingExposure = mix(1.05, 1.25);
+  }
+
   /** `fast` runs from 0 (standing) to 1 (top speed). */
   render(x: number, z: number, fast: number, time: number) {
     this.last = [x, z, fast, time];
+    clock.value = time;
     this.sun.position.set(x + SUN.x * 90, SUN.y * 90, z + SUN.z * 90);
     this.sun.target.position.set(x, 0, z);
     this.sky.position.copy(this.camera.position);
@@ -103,23 +123,29 @@ export class Stage {
   }
 }
 
+const DUSK = new Color('#ff8a4a'), MOON = new Color('#8ea9dc');
+
 function makeSky() {
   const sky = new Mesh(new SphereGeometry(400, 32, 20), new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false,
-    uniforms: { high: { value: new Color(LOOK.sky) }, clouds: { value: noise() }, sun: { value: SUN } },
+    uniforms: { night: { value: 0 }, high: { value: new Color(LOOK.sky) }, clouds: { value: noise() }, sun: { value: SUN } },
     vertexShader: 'varying vec3 dir; void main(){ dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `
-uniform vec3 high, sun; uniform sampler2D clouds; varying vec3 dir;
+uniform vec3 high, sun; uniform float night; uniform sampler2D clouds; varying vec3 dir;
 ${AIR}
 void main() {
   vec3 d = normalize(dir);
   float up = max(d.y, 0.), s = max(dot(d, sun), 0.);
-  vec3 c = mix(airColor(d), high, smoothstep(.02, .62, up));
+  vec3 c = mix(airColor(d, night), mix(high, vec3(.008, .013, .032), night), smoothstep(.02, .62, up));
   vec2 p = d.xz / (up + .22);
   float puff = texture2D(clouds, p * .07).r * .65 + texture2D(clouds, p * .19 + .3).g * .35;
   float cover = smoothstep(.5, .68, puff) * smoothstep(.05, .3, up);
-  c = mix(c, mix(vec3(.72, .66, .66), vec3(1.25, 1.08, .88), smoothstep(.75, .52, puff) * .6 + s * .4), cover * .8);
-  c += vec3(1., .72, .4) * (pow(s, 24.) * .5 + pow(s, 900.) * 9.);
+  c = mix(c, mix(vec3(.72, .66, .66), vec3(1.25, 1.08, .88), smoothstep(.75, .52, puff) * .6 + s * .4) * (1. - .955 * night), cover * .8);
+  c += vec3(1., .72, .4) * (pow(s, 24.) * .5 + pow(s, 900.) * 9.) * (1. - night);
+  // Moon and stars.
+  c += vec3(.75, .82, 1.) * (smoothstep(.99955, .9997, s) * 2.2 + pow(s, 260.) * .09) * night;
+  vec3 g = d * 170., cell = floor(g); float star = fract(sin(dot(cell, vec3(12.9, 78.2, 37.7))) * 43758.5);
+  c += vec3(.8, .87, 1.) * step(.9965, star) * smoothstep(.42, .05, length(fract(g) - .5)) * (1. - cover) * smoothstep(.06, .4, up) * night * night * 1.5;
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

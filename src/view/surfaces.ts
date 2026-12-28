@@ -5,22 +5,33 @@ import { LOOK } from './look';
 
 export const SUN = new Vector3(-46, 50, 34).normalize();
 
+/** Seconds since the game opened, shared by everything that sways or ripples. */
+export const clock = { value: 0 };
+
 const vec3 = (v: { x: number; y: number; z: number }) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`;
 const rgb = (hex: string) => { const c = new Color(hex); return vec3({ x: c.r, y: c.g, z: c.b }); };
 
 /** How much warm light hangs in the air in a given direction. The sky and the haze share it, so they always meet. */
 export const AIR = `
-vec3 airColor(vec3 dir) {
+vec3 airColor(vec3 dir, float night) {
   float s = max(dot(normalize(vec3(dir.x, dir.y * .5, dir.z)), normalize(vec3(${SUN.x.toFixed(4)}, ${(SUN.y * 0.5).toFixed(4)}, ${SUN.z.toFixed(4)}))), 0.);
-  return mix(${rgb(LOOK.haze)}, ${rgb(LOOK.glow)}, pow(s, 3.) * .85) * (1. + .35 * pow(s, 6.));
+  // Air scatters blue light the most, so the distance turns blue on the side away from the sun.
+  float away = smoothstep(.45, -.75, dot(normalize(dir.xz + 1e-5), normalize(vec2(${SUN.x.toFixed(4)}, ${SUN.z.toFixed(4)}))));
+  vec3 haze = mix(${rgb(LOOK.haze)}, ${rgb(LOOK.far)}, away * .75);
+  vec3 day = mix(haze, ${rgb(LOOK.glow)}, pow(s, 3.) * .85) * (1. + .35 * pow(s, 6.));
+  // The sun goes down in orange, and after that the city lights warm the air a little.
+  float dusk = 4. * night * (1. - night);
+  day = mix(day, vec3(1.05, .38, .13), dusk * (.25 + .6 * pow(s, 1.5)));
+  vec3 dark = vec3(.030, .036, .062) + vec3(.030, .036, .048) * pow(s, 3.) + vec3(.026, .015, .006) * smoothstep(.35, 0., abs(dir.y));
+  return mix(day, dark, night);
 }`;
 
-/** Haze that glows towards the sun instead of one flat fog colour. Must run before any material is compiled. */
+/** Haze that glows towards the sun. The fog colour isn't used as a colour: its red part tells every material how dark it is outside. Must run before any material is compiled. */
 export function installHaze() {
   ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogDir;\n#endif';
   ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z;\n vFogDir = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
   ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor;\n varying float vFogDepth;\n varying vec3 vFogDir;\n uniform float fogNear;\n uniform float fogFar;\n${AIR}\n#endif`;
-  ShaderChunk.fog_fragment = '#ifdef USE_FOG\n float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(normalize(vFogDir)), fogFactor * .92);\n#endif';
+  ShaderChunk.fog_fragment = '#ifdef USE_FOG\n float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(normalize(vFogDir), fogColor.r), fogFactor * .92);\n#endif';
 }
 
 /** Tiling noise with four different patterns in its colour channels. Everything dirty or damp in the city reads from it. */
@@ -101,8 +112,54 @@ const WALL = `
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.5, .47, .44), upright * smoothstep(.52, .72, streak) * .6);
   diffuseColor.rgb *= 1. - low * .55;`;
 
+/** Paving slabs on the footpaths, and grass that gives way to bare soil in the parks. */
+const PAVING = `
+  float up = step(.9, vNormalW.y), path = up * step(abs(vWorld.y - .13), .006), lawn = up * step(abs(vWorld.y - .15), .003);
+  vec2 slab = vWorld.xz / .62, cell = floor(slab), f = abs(fract(slab) - .5), soft = fwidth(slab) + .012;
+  float joint = max(smoothstep(.5 - soft.x * 1.5, .5, f.x), smoothstep(.5 - soft.y * 1.5, .5, f.y)) * smoothstep(.9, .2, max(soft.x, soft.y));
+  float own = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);
+  diffuseColor.rgb *= mix(1., (.86 + own * .24) * (1. - .5 * joint), path);
+  float soil = smoothstep(.47, .6, texture2D(grime, vWorld.xz * .031).b * .7 + texture2D(grime, vWorld.xz * .27).r * .3);
+  vec3 turf = diffuseColor.rgb * (.72 + .6 * texture2D(grime, vWorld.xz * .9).g);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, vec3(.27, .2, .125) * (.8 + .5 * texture2D(grime, vWorld.xz * .6).r), soil * .85), lawn);`;
+
+/**
+ * A room behind every window. The glass is flat; the shader follows your line of sight to the wall, floor or ceiling it would hit inside.
+ * Each room is one window wide and one floor high.
+ */
+const ROOMS = `
+#ifdef USE_MAP
+{
+  vec3 pane = texture2D(map, vMapUv).rgb;
+  float glass = smoothstep(.02, .05, pane.b - pane.r) * step(abs(vNormalW.y), .1);
+  if (glass > .01) {
+    vec3 n = normalize(vNormalW), side = cross(vec3(0., 1., 0.), n), look = vRoom - cameraPosition;
+    vec2 at = vMapUv * vec2(2., 1.), id = floor(at) + floor(vec2(dot(vRoom, n), dot(vRoom, side)) / 3.2) * vec2(7., 3.);
+    float a = fract(sin(dot(id, vec2(27.17, 61.7))) * 9437.3), b = fract(a * 71.3), lit = step(mix(.55, .36, fogColor.r), a);
+    vec3 ray = vec3(dot(look, side), look.y, -dot(look, n)), p = vec3(fract(at) * 2. - 1., -1.);
+    ray = mix(ray, vec3(1e-4), step(abs(ray), vec3(1e-4)));
+    vec3 k = abs(1. / ray) - p / ray; float t = min(k.x, min(k.y, k.z)); p += ray * t;
+    vec3 paint = mix(vec3(.62, .5, .33), vec3(.32, .46, .43), step(.5, b)), room = paint * (.55 + .2 * p.y);
+    if (k.y < k.x && k.y < k.z) room = p.y > 0. ? vec3(.7, .66, .56) : vec3(.24, .15, .09);
+    else if (k.z < k.x) { vec2 q = p.xy - vec2(b * .9 - .45, .1); room = mix(room, vec3(.3, .13, .08), step(max(abs(q.x) - .32, abs(q.y) - .24), 0.)); room = mix(room, vec3(.17, .1, .07), step(p.y, -.35) * step(abs(p.x + b - .5), .55)); }
+    room *= .45 + .55 * smoothstep(1.6, -.8, p.z);
+    // Curtains hang just inside the glass on one side.
+    vec2 w = fract(at); float cloth = step(w.x, .3 + b * .16) * step(.35, fract(a * 13.)); room = mix(room, mix(vec3(.5, .13, .1), vec3(.62, .55, .4), step(.5, b)) * (.6 + .4 * abs(sin(w.x * 90.))), cloth);
+    float face = pow(1. - max(dot(normalize(-look), n), 0.), 4.);
+    diffuseColor.rgb = mix(diffuseColor.rgb, room * .3, glass);
+    rooms = room * mix(vec3(.12, .13, .15) * (1. - .9 * fogColor.r), vec3(1.5, 1.02, .55) * (1. + .9 * fogColor.r), lit) * glass * (1. - face * .8);
+  }
+}
+#endif`;
+
+/** Two of the four painted shop fronts are open. Their lamps come on when it gets dark. */
+const SHOPS = `
+#ifdef USE_MAP
+  rooms = texture2D(map, vMapUv).rgb * vec3(1.5, 1.05, .6) * step(.5, fract(vMapUv.x * 2.)) * step(vMapUv.y, .757) * fogColor.r * 1.1;
+#endif`;
+
 /** Adds age to a material: grime, rain streaks and corner shade on walls, wear and damp patches on the road. */
-export function weather(material: MeshStandardMaterial, kind: 'ground' | 'wall'): MeshStandardMaterial {
+export function weather(material: MeshStandardMaterial, kind: 'ground' | 'wall' | 'paving' | 'rooms' | 'shops'): MeshStandardMaterial {
   material.onBeforeCompile = shader => {
     shader.uniforms.grime = { value: noise() };
     shader.vertexShader = shader.vertexShader
@@ -110,7 +167,8 @@ export function weather(material: MeshStandardMaterial, kind: 'ground' | 'wall')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.)).xyz;\nvNormalW = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D grime;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat damp = 0.;\n{${kind === 'ground' ? GROUND : WALL}\n}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat damp = 0.;\n{${kind === 'ground' ? GROUND : WALL}\n${kind === 'paving' ? PAVING : ''}}\nvec3 rooms = vec3(0.);\n${kind === 'rooms' ? ROOMS.replaceAll('vRoom', 'vWorld') : kind === 'shops' ? SHOPS : ''}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rooms;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .06, damp);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, damp * .96));');
   };

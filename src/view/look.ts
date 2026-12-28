@@ -2,6 +2,7 @@
 export const LOOK = {
   sky: '#7ba0b4',
   haze: '#d3c6b4',
+  far: '#9db3c4',
   glow: '#ffc98a',
   bounce: '#b08d68',
   sun: '#ffc88a',

@@ -1,9 +1,10 @@
-import { AdditiveBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, type Quaternion } from 'three';
-import { propShapes } from './cityView';
+import { AdditiveBlending, type Camera, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FrontSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, type Quaternion } from 'three';
+import { spillShapes } from './stalls';
+import { painted, propShapes } from './street';
 import { LOOK } from './look';
 import type { Actor } from './people/crowd';
 import { soft } from './textures';
-import type { PropKind, Stop } from '../sim/city';
+import { groundAt, type PropKind, type Stop } from '../sim/city';
 import type { Prop } from '../sim/props';
 import { STOP_RADIUS } from '../sim/run';
 
@@ -15,30 +16,33 @@ export class PropsView {
   private meshes: Record<PropKind, InstancedMesh>;
 
   constructor(private props: readonly Prop[]) {
-    const shapes = propShapes();
+    const shapes = { ...propShapes(), ...spillShapes() };
     const make = (kind: PropKind) => {
-      const m = new InstancedMesh(shapes[kind].geometry, new MeshStandardMaterial({ color: shapes[kind].color, roughness: 0.85 }), props.filter(p => p.kind === kind).length + 120);
+      const m = new InstancedMesh(shapes[kind], painted(kind === 'stool' ? 0.42 : 0.78), props.filter(p => p.kind === kind).length + 160);
+      (m.material as MeshStandardMaterial).side = kind === 'umbrella' || kind === 'thonga' ? DoubleSide : FrontSide;
       m.instanceMatrix.setUsage(DynamicDrawUsage);
       m.castShadow = true;
       m.frustumCulled = false;
       this.root.add(m);
       return m;
     };
-    this.meshes = { crate: make('crate'), basket: make('basket'), cone: make('cone'), stool: make('stool') };
+    this.meshes = Object.fromEntries((Object.keys(shapes) as PropKind[]).map(k => [k, make(k)])) as unknown as Record<PropKind, InstancedMesh>;
   }
 
-  update() {
-    const count: Record<PropKind, number> = { crate: 0, basket: 0, cone: 0, stool: 0 };
+  update(camera: Camera) {
+    const count = Object.fromEntries(Object.keys(this.meshes).map(k => [k, 0])) as Record<PropKind, number>;
     for (const p of this.props) {
+      if (Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 75) continue;
       const mesh = this.meshes[p.kind];
       if (count[p.kind] >= mesh.instanceMatrix.count) continue;
-      o.position.set(p.x, p.y + 0.13 + Math.abs(Math.sin(p.tilt)) * 0.2, p.z);
+      o.position.set(p.x, p.y + groundAt(p.x, p.z) + Math.abs(Math.sin(p.tilt)) * 0.2, p.z);
       o.rotation.set(p.tilt, p.turn, 0);
       o.updateMatrix();
       mesh.setMatrixAt(count[p.kind]++, o.matrix);
     }
     for (const kind of Object.keys(count) as PropKind[]) {
       this.meshes[kind].count = count[kind];
+      this.meshes[kind].visible = count[kind] > 0;
       this.meshes[kind].instanceMatrix.needsUpdate = true;
     }
   }
@@ -54,6 +58,9 @@ export class Dust {
   private puffs: Puff[] = [];
 
   constructor() { this.mesh.frustumCulled = false; this.mesh.count = 0; }
+
+  /** Dims the dust when it gets dark. */
+  setNight(night: number) { this.mesh.material.color.set('#cdb592').multiplyScalar(1 - night * 0.88); }
 
   puff(x: number, z: number, size = 0.3) {
     if (this.puffs.length >= MANY) this.puffs.shift();

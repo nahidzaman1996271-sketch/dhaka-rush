@@ -11,10 +11,13 @@ const LANE = 6.5;
 
 export interface Building extends Box { floors: number; tint: number }
 export interface Block extends Box { kind: 'homes' | 'park' }
-export type PropKind = 'crate' | 'basket' | 'cone' | 'stool';
+export type PropKind = 'crate' | 'basket' | 'cone' | 'stool' | 'fuchka' | 'plate' | 'bowl' | 'tin' | 'thonga' | 'umbrella';
 export interface PropSpot extends Vec { kind: PropKind }
 /** A place on a road where a customer waits. `from` and `to` are the crossings at its ends. */
 export interface Stop extends Vec { from: number; to: number; curb: Vec }
+
+/** A street food seller. `heading` looks at the road. `ground` is the space the cart and its people take up. */
+export interface Stall extends Vec { kind: 'fuchka' | 'jhalmuri'; heading: number; ground: Box }
 
 export interface City {
   blocks: Block[];
@@ -24,17 +27,24 @@ export interface City {
   trees: Vec[];
   props: PropSpot[];
   stops: Stop[];
+  stalls: Stall[];
   solids: BoxGrid;
 }
 
+/** The walled pond in the middle of a park. */
+export const POND = 7.9;
+export const pondOf = (b: Box): Box => { const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2; return { minX: x - POND, maxX: x + POND, minZ: z - POND, maxZ: z + POND }; };
+
 /** Centre of the n-th road, counted from the edge. Roads run the same way in both directions. */
 export const roadAt = (n: number) => -HALF + ROAD / 2 + n * PITCH;
+/** How high the ground is: footpaths and parks sit above the road. */
+export const groundAt = (x: number, z: number) => { const at = (v: number) => (v + HALF) % PITCH; return Math.min(at(x), at(z)) > ROAD ? 0.13 : 0; };
 export const CROSSINGS = (BLOCKS + 1) ** 2;
 export const crossing = (n: number): Vec => ({ x: roadAt(n % (BLOCKS + 1)), z: roadAt(Math.floor(n / (BLOCKS + 1))) });
 
 export function makeCity(seed: number): City {
   const random = seeded(seed);
-  const city: Omit<City, 'solids'> = { blocks: [], buildings: [], lanes: [], poles: [], trees: [], props: [], stops: [] };
+  const city: Omit<City, 'solids'> = { blocks: [], buildings: [], lanes: [], poles: [], trees: [], props: [], stops: [], stalls: [] };
   const parks = new Set([7, 16]);
 
   for (let bz = 0; bz < BLOCKS; bz++) {
@@ -49,10 +59,11 @@ export function makeCity(seed: number): City {
   addEdge(city, random);
   addStreetThings(city, random);
   addStops(city);
+  addStalls(city, seeded(seed + 900));
 
   const post = 0.22;
   const trunks = [...city.poles, ...city.trees].map(p => ({ minX: p.x - post, maxX: p.x + post, minZ: p.z - post, maxZ: p.z + post }));
-  return { ...city, solids: new BoxGrid([...city.buildings, ...trunks]) };
+  return { ...city, solids: new BoxGrid([...city.buildings, ...trunks, ...city.blocks.filter(b => b.kind === 'park').map(pondOf)]) };
 }
 
 type Draft = Omit<City, 'solids'>;
@@ -159,4 +170,22 @@ function addStops(city: Draft) {
     }
   }
   city.props = city.props.filter(p => city.stops.every(s => distance(s, p) > 5));
+}
+
+/** Food sellers stand where the footpath meets the road, away from the places where you deliver. */
+function addStalls(city: Draft, random: Random) {
+  city.blocks.forEach((block, n) => {
+    // Parks always have both kinds. Other blocks have one.
+    const kinds = block.kind === 'park' ? (['fuchka', 'jhalmuri', 'fuchka', 'jhalmuri'] as const) : ([n % 2 ? 'fuchka' : 'jhalmuri'] as const);
+    for (const kind of kinds) for (let tries = 0; tries < 40; tries++) {
+      const side = Math.floor(random() * 4), along = between(random, 9, BLOCK - 9), wide = kind === 'fuchka' ? 1.7 : 1.2;
+      const [x, z, ox, oz] = ([[block.minX + along, block.minZ, 0, -1], [block.maxX, block.minZ + along, 1, 0], [block.minX + along, block.maxZ, 0, 1], [block.minX, block.minZ + along, -1, 0]] as const)[side];
+      const spot = { x: x + ox * 0.75, z: z + oz * 0.75 }, out = 1.35, back = 0.55;
+      const ground: Box = { minX: x + (ox ? Math.min(ox * out, -ox * back) : -wide), maxX: x + (ox ? Math.max(ox * out, -ox * back) : wide), minZ: z + (oz ? Math.min(oz * out, -oz * back) : -wide), maxZ: z + (oz ? Math.max(oz * out, -oz * back) : wide) };
+      if (city.stops.some(s => distance(s, spot) < 10) || city.stalls.some(s => distance(s, spot) < 9) || city.lanes.some(l => inside(spot, l, 3))) continue;
+      city.stalls.push({ kind, ...spot, heading: Math.atan2(ox, oz), ground });
+      break;
+    }
+  });
+  city.props = city.props.filter(p => city.stalls.every(s => distance(s, p) > 3));
 }

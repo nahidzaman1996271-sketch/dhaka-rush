@@ -105,6 +105,7 @@ export class Crowd {
         body.position.set(w.x - Math.sin(w.heading) * Math.sin(w.tilt) * half, KERB + w.y + middle - Math.cos(w.tilt) * half, w.z - Math.cos(w.heading) * Math.sin(w.tilt) * half);
       } else if (w.fall === 'angry') this.play(p, 'angry', dt);
       else if (w.scared) this.play(p, 'dodge', dt);
+      else if (w.job) this.play(p, w.job.cart.state !== 'stand' ? (w.job.does === 'serve' && far < 25 ? 'angry' : 'idle') : Math.hypot(w.ox, w.oz) > 0.05 ? 'walk' : w.job.does, dt);
       else {
         // The feet move exactly as far as the ground does, so they don't slide.
         const clip = Math.abs(w.pace) > 1.12 ? 'walk' : 'stroll';

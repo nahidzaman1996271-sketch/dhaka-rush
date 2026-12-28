@@ -1,10 +1,12 @@
 const KEY = 'dhaka-rush-settings';
 
-export interface Settings { sound: boolean; music: boolean; calm: boolean }
+/** 'changing' goes from day to night and back, a few minutes each way. */
+export type Sky = 'day' | 'night' | 'changing';
+export interface Settings { sound: boolean; music: boolean; calm: boolean; sky: Sky }
 
 /** `calm` turns off camera shake, freeze frames and speed blur. It starts on if the computer asks for less motion. */
 export function loadSettings(): Settings {
-  const first: Settings = { sound: true, music: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches };
+  const first: Settings = { sound: true, music: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sky: 'changing' };
   try { return { ...first, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return first; }
 }
 

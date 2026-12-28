@@ -1,3 +1,4 @@
+import type { Cart } from './carts';
 import type { City } from './city';
 import { clamp, seeded, type Vec } from './math';
 import type { Van } from './van';
@@ -17,20 +18,39 @@ export interface Walker extends Vec {
   clock: number; y: number; vx: number; vy: number; vz: number;
   /** How far the body is tipped over: 0 standing, a quarter turn back when lying down. */
   tilt: number; spin: number;
+  /** Only for people at a food cart: what they do there and where they stand. */
+  job?: { does: 'serve' | 'eat'; cart: Cart; x: number; z: number; heading: number };
 }
 
 export function makeWalkers(city: City, seed: number): Walker[] {
   const random = seeded(seed + 5);
   return Array.from({ length: COUNT }, () => {
     const pace = (0.8 + random() * 0.7) * (random() < 0.5 ? -1 : 1);
-    const w: Walker = { block: Math.floor(random() * city.blocks.length), along: random() * 180, pace, ox: 0, oz: 0, heading: 0, hop: 0, look: random(), scared: false, x: 0, z: 0, fall: 'no', clock: 0, y: 0, vx: 0, vy: 0, vz: 0, tilt: 0, spin: 0 };
+    const w: Walker = { ...STILL, block: Math.floor(random() * city.blocks.length), along: random() * 180, pace, look: random() };
     place(w, city);
     return w;
   });
 }
 
+const STILL = { block: 0, along: 0, pace: 0, ox: 0, oz: 0, heading: 0, hop: 0, look: 0, scared: false, x: 0, z: 0, fall: 'no', clock: 0, y: 0, vx: 0, vy: 0, vz: 0, tilt: 0, spin: 0 } satisfies Walker;
+
+/** The seller and one or two buyers at every food cart. The first of each cart is the seller. */
+export function makeCrew(carts: readonly Cart[]): Walker[] {
+  return carts.flatMap((cart, n) => {
+    const { stall } = cart, fuchka = stall.kind === 'fuchka', sin = Math.sin(stall.heading), cos = Math.cos(stall.heading);
+    const stand = (does: 'serve' | 'eat', person: number, side: number, ahead: number, turn: number): Walker => {
+      const x = stall.x + sin * ahead + cos * side, z = stall.z + cos * ahead - sin * side, heading = stall.heading + turn;
+      // `look` picks one of the eight people, and the colour of their clothes.
+      return { ...STILL, x, z, heading, look: (person + 0.5) / 104 + ((n * 3 + person) % 13) / 13, job: { does, cart, x, z, heading } };
+    };
+    const buyers = fuchka ? (n % 3 ? [-1, 1] : [1]) : [1];
+    return [stand('serve', [2, 3, 0][n % 3], fuchka ? 0.2 : 0, fuchka ? -0.92 : -0.98, 0), ...buyers.map(side => stand('eat', [1, 5, 4, 6, 7][(n * 2 + (side > 0 ? 1 : 0)) % 5], side * (fuchka ? 1.42 : 0.98), -0.95, -side * 0.95))];
+  });
+}
+
 /** Turns "how far round the block" into a place and a direction. */
 function place(w: Walker, city: City) {
+  if (w.job) { w.x = w.job.x + w.ox; w.z = w.job.z + w.oz; return w.job.heading; }
   const b = city.blocks[w.block], side = b.maxX - b.minX - INSET * 2;
   const lap = ((w.along % (side * 4)) + side * 4) % (side * 4), edge = Math.floor(lap / side), at = lap - edge * side;
   const x0 = b.minX + INSET, x1 = b.maxX - INSET, z0 = b.minZ + INSET, z1 = b.maxZ - INSET;
@@ -48,7 +68,9 @@ export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: Ci
   for (const w of walkers) {
     if (w.fall !== 'no') { if (recover(w, van, city, dt)) out.angry++; continue; }
     const dx = w.x - van.x, dz = w.z - van.z, far = dx * dx + dz * dz;
-    let wantX = 0, wantZ = 0, danger = false;
+    // Nobody goes back to a cart that isn't there any more.
+    const stay = w.job && w.job.cart.state !== 'stand';
+    let wantX = stay ? w.ox : 0, wantZ = stay ? w.oz : 0, danger = false;
     if (far < 400) {
       const front = dx * fx + dz * fz, ahead = front * (van.forward < -0.5 ? -1 : 1), side = dx * fz - dz * fx;
       if (speed > 2.5 && Math.abs(front) < 1.85 && Math.abs(side) < 0.92) { knock(w, van, side, speed); out.knocked++; continue; }
@@ -70,13 +92,13 @@ export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: Ci
     w.hop = Math.max(0, w.hop - dt * 2.6);
     if (!danger) w.along += w.pace * dt;
     const facing = place(w, city);
-    w.heading = danger ? Math.atan2(van.x - w.x, van.z - w.z) : facing;
+    w.heading = danger || (stay && far < 400) ? Math.atan2(van.x - w.x, van.z - w.z) : stay ? w.heading : go > 0 && go < 1 && w.job ? Math.atan2(gx, gz) : facing;
   }
   return out;
 }
 
 /** Sends someone flying, and shakes the cargo. */
-function knock(w: Walker, van: Van, side: number, speed: number) {
+export function knock(w: Walker, van: Van, side: number, speed: number) {
   const way = side < 0 ? -1 : 1, out = 1 + speed * 0.12;
   w.vx = van.vx * 0.85 + Math.cos(van.heading) * way * out;
   w.vz = van.vz * 0.85 - Math.sin(van.heading) * way * out;
@@ -122,7 +144,7 @@ function recover(w: Walker, van: Van, city: City, dt: number): boolean {
 }
 const FULL = Math.PI * 2;
 
-function blocked(city: City, x: number, z: number) {
+export function blocked(city: City, x: number, z: number) {
   for (const b of city.solids.near(x, z, 0.4)) if (x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) return true;
   return false;
 }

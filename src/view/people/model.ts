@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, DataTexture, HalfFloatType, DataUtils,
 
 /** The people and their recorded movements come from Microsoft Rocketbox (MIT). tools/people.mjs prepares the files. */
 export type Move = 'walk' | 'stroll' | 'run' | 'idle' | 'angry' | 'wave' | 'cheer';
-export type MadeMove = 'fly' | 'lie' | 'rise' | 'dodge';
+export type MadeMove = 'fly' | 'lie' | 'rise' | 'dodge' | 'serve' | 'eat';
 export type Clip = Move | MadeMove;
 /** A movement as a list of poses. */
 export interface Reel { poses: Pose[]; seconds: number; travel: number }

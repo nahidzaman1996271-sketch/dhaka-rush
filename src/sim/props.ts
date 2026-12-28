@@ -5,6 +5,9 @@ export interface Prop { kind: PropKind; x: number; y: number; z: number; vx: num
 
 export const newProp = (p: PropSpot): Prop => ({ kind: p.kind, x: p.x, y: 0, z: p.z, vx: 0, vy: 0, vz: 0, spin: 0, tilt: 0, turn: (p.x * 7 + p.z * 3) % 6, awake: false });
 
+/** Too small to feel through the wheels. */
+const CRUMBS = new Set<PropKind>(['fuchka', 'plate', 'thonga']);
+
 /** Loose things on the street. Only the ones that were hit cost any work. Returns how many the van hit. */
 export function stepProps(props: Prop[], van: Van, dt: number): number {
   const fx = Math.sin(van.heading), fz = Math.cos(van.heading);
@@ -12,7 +15,7 @@ export function stepProps(props: Prop[], van: Van, dt: number): number {
   let hits = 0;
   for (const p of props) {
     const dx = p.x - van.x, dz = p.z - van.z;
-    if (speed > 0.5 && p.y < 1.2 && dx * dx + dz * dz < 5) {
+    if (speed > 0.5 && p.y < 1.2 && !CRUMBS.has(p.kind) && dx * dx + dz * dz < 5) {
       const ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
       if (Math.abs(ahead) < 1.75 && Math.abs(side) < 0.95 && (dx * van.vx + dz * van.vz > 0 || !p.awake)) {
         const out = side < 0 ? -1 : 1;

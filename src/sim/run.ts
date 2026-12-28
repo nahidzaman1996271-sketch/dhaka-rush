@@ -1,7 +1,8 @@
+import { newCart, stepCarts, type Cart } from './carts';
 import { crossing, HALF, makeCity, roadAt, type City, type Stop } from './city';
 import { clamp, distance, pick, seeded, type Random } from './math';
 import { newProp, stepProps, type Prop } from './props';
-import { makeWalkers, stepWalkers, type Walker } from './walkers';
+import { knock, makeCrew, makeWalkers, stepWalkers, type Walker } from './walkers';
 import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
 
 export const STEP = 1 / 60;
@@ -13,6 +14,8 @@ const PERFECT_BONUS = 10;
 const MAX_STREAK = 6;
 /** Taka you lose for every person you knock over. */
 const FINE = 20;
+/** Taka you pay for a wrecked food cart. */
+const CART_FINE = 30;
 
 /** Things the picture and the sound should react to. The rules never wait for them. */
 export type GameEvent =
@@ -21,7 +24,8 @@ export type GameEvent =
   | { type: 'crateLost'; left: number }
   | { type: 'delivered'; crates: number; taka: number; seconds: number; streak: number }
   | { type: 'scare'; count: number }
-  | { type: 'knock'; count: number; fine: number }
+  | { type: 'knock'; count: number; fine: number; withCart: boolean }
+  | { type: 'cart'; kind: 'fuchka' | 'jhalmuri'; x: number; z: number; fine: number; force: number }
   | { type: 'angry' }
   | { type: 'over' };
 
@@ -31,6 +35,9 @@ export class Run {
   readonly van: Van;
   readonly props: Prop[];
   readonly walkers: Walker[];
+  readonly carts: Cart[];
+  /** The people at the carts. They are in `walkers` too. */
+  readonly crew: Walker[];
   stop: Stop;
   timeLeft = START_TIME;
   elapsed = 0;
@@ -45,7 +52,9 @@ export class Run {
     this.city = city;
     this.random = seeded(seed + 1);
     this.props = city.props.map(newProp);
-    this.walkers = makeWalkers(city, seed);
+    this.carts = city.stalls.map(newCart);
+    this.crew = makeCrew(this.carts);
+    this.walkers = [...makeWalkers(city, seed), ...this.crew];
     this.van = newVan({ x: roadAt(2) - 3, z: crossing(14).z + 12 }, 0);
     this.stop = this.nextStop();
   }
@@ -60,14 +69,16 @@ export class Run {
     if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
     const count = stepProps(this.props, this.van, STEP);
     if (count) events.push({ type: 'smash', count });
+    const force = speedKmh(this.van) / 3.6, thrown = this.hitCarts(force, events);
     const people = stepWalkers(this.walkers, this.van, controls.horn, this.city, STEP);
+    people.knocked += thrown;
     if (people.scared) events.push({ type: 'scare', count: people.scared });
     if (people.angry) events.push({ type: 'angry' });
     if (people.knocked) {
       const fine = Math.min(this.taka, people.knocked * FINE);
       this.taka -= fine;
       this.streak = 0;
-      events.push({ type: 'knock', count: people.knocked, fine });
+      events.push({ type: 'knock', count: people.knocked, fine, withCart: thrown > 0 });
     }
     this.elapsed += STEP;
     this.timeLeft = Math.max(0, this.timeLeft - STEP);
@@ -77,6 +88,26 @@ export class Run {
       events.push({ type: 'over' });
     }
     return events;
+  }
+
+  /** Carts fly, and take whoever stood behind them along. Returns how many people that was. */
+  private hitCarts(force: number, events: GameEvent[]) {
+    let thrown = 0;
+    for (const cart of stepCarts(this.carts, this.van, this.props, this.city, STEP)) {
+      const fine = Math.min(this.taka, CART_FINE);
+      this.taka -= fine;
+      this.streak = 0;
+      events.push({ type: 'cart', kind: cart.stall.kind, x: cart.x, z: cart.z, fine, force });
+      if (force < 2.5) continue;
+      for (const w of this.crew) {
+        if (w.job!.cart !== cart || w.fall !== 'no' || distance(w, cart) > 2) continue;
+        // The seller is right behind the cart. Buyers only fall if it comes their way.
+        if (w.job!.does === 'eat' && (w.x - cart.x) * cart.vx + (w.z - cart.z) * cart.vz < 0) continue;
+        knock(w, { ...this.van, vx: cart.vx, vz: cart.vz }, (w.x - this.van.x) * Math.cos(this.van.heading) - (w.z - this.van.z) * Math.sin(this.van.heading), Math.hypot(cart.vx, cart.vz));
+        thrown++;
+      }
+    }
+    return thrown;
   }
 
   private deliver(): GameEvent {

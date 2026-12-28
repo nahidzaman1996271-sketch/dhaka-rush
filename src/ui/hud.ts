@@ -4,7 +4,8 @@ import type { Run } from '../sim/run';
 import { CRATES, speedKmh } from '../sim/van';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const MAP = 168;
+/** Size on screen, metres of city across it, how far below the middle the van sits, and how much city is drawn. */
+const MAP = 188, VIEW = 130, AHEAD = 26, REACH = HALF + 16;
 
 /** Words, numbers and the small map on top of the picture. */
 export class Hud {
@@ -15,18 +16,28 @@ export class Hud {
 
   constructor() {
     const px = Math.min(2, devicePixelRatio);
-    for (const c of [this.city, this.map.canvas]) c.width = c.height = MAP * px;
+    this.map.canvas.width = this.map.canvas.height = MAP * px;
     this.map.scale(px, px);
   }
 
+  /** Draws the whole city once, from above. Each frame then shows only the part round the van. */
   drawCity(city: City) {
-    const c = this.city.getContext('2d')!, k = this.city.width / (HALF * 2);
-    c.fillStyle = '#d9ceb6'; c.fillRect(0, 0, this.city.width, this.city.height);
-    // The map is turned so that forward at the start of a run is up.
-    const rect = (b: { minX: number; maxX: number; minZ: number; maxZ: number }) => c.fillRect((HALF - b.maxX) * k, (HALF - b.maxZ) * k, (b.maxX - b.minX) * k, (b.maxZ - b.minZ) * k);
-    for (const b of city.blocks) { c.fillStyle = b.kind === 'park' ? '#8f9a68' : '#8d8071'; rect(b); }
-    c.fillStyle = '#d9ceb6';
-    city.lanes.forEach(rect);
+    const c = this.city.getContext('2d')!, size = (this.city.width = this.city.height = 1300), k = size / (REACH * 2);
+    type Area = { minX: number; maxX: number; minZ: number; maxZ: number };
+    // Left on the map is +x, because the van starts by looking along +z.
+    const rect = (b: Area) => c.fillRect((REACH - b.maxX) * k, (REACH - b.maxZ) * k, (b.maxX - b.minX) * k, (b.maxZ - b.minZ) * k);
+    const fill = (color: string, areas: readonly Area[]) => { c.fillStyle = color; areas.forEach(rect); };
+    c.fillStyle = '#6d655b'; c.fillRect(0, 0, size, size);
+    fill('#f1e6cd', [{ minX: -HALF, maxX: HALF, minZ: -HALF, maxZ: HALF }]);
+    fill('#cdbfa3', city.blocks);
+    fill('#93a265', city.blocks.filter(b => b.kind === 'park'));
+    fill('#6f9aa0', city.blocks.filter(b => b.kind === 'park').map(b => { const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2; return { minX: x - 7.6, maxX: x + 7.6, minZ: z - 7.6, maxZ: z + 7.6 }; }));
+    fill('#f1e6cd', city.lanes);
+    fill('#8b7d6c', city.buildings);
+    c.fillStyle = '#6b7f45';
+    for (const t of city.trees) { c.beginPath(); c.arc((REACH - t.x) * k, (REACH - t.z) * k, 1.7 * k, 0, 7); c.fill(); }
+    c.fillStyle = '#c08a24';
+    for (const s of city.stalls) { c.beginPath(); c.arc((REACH - s.x) * k, (REACH - s.z) * k, 1.6 * k, 0, 7); c.fill(); }
   }
 
   private text(id: string, value: string) {
@@ -52,18 +63,33 @@ export class Hud {
     this.drawMap(run);
   }
 
+  /** The van stays in the middle and always points up. The city turns round it. */
   private drawMap({ van, stop }: Run) {
-    const c = this.map, k = MAP / (HALF * 2);
-    c.drawImage(this.city, 0, 0, MAP, MAP);
-    const at = (p: { x: number; z: number }) => [(HALF - p.x) * k, (HALF - p.z) * k] as const;
-    const [sx, sy] = at(stop);
-    c.fillStyle = '#c5352a'; c.strokeStyle = '#fff7e6'; c.lineWidth = 2;
-    c.beginPath(); c.arc(sx, sy, 5.5, 0, 7); c.fill(); c.stroke();
-    const [x, y] = at(van);
-    c.save(); c.translate(x, y); c.rotate(-van.heading);
-    c.fillStyle = '#0e6a5b';
-    c.beginPath(); c.moveTo(0, -8); c.lineTo(5.5, 6); c.lineTo(0, 3); c.lineTo(-5.5, 6); c.closePath(); c.fill(); c.stroke();
+    const c = this.map, half = MAP / 2, k = MAP / VIEW, { heading } = van;
+    c.fillStyle = '#6d655b'; c.fillRect(0, 0, MAP, MAP);
+    c.save();
+    c.translate(half, half + AHEAD); c.rotate(heading); c.scale(k, k); c.translate(van.x - REACH, van.z - REACH);
+    c.drawImage(this.city, 0, 0, REACH * 2, REACH * 2);
     c.restore();
+    /** Where something is on the turned map, seen from the van. */
+    const at = (dx: number, dz: number): [number, number] => [(-dx * Math.cos(heading) + dz * Math.sin(heading)) * k, (-dx * Math.sin(heading) - dz * Math.cos(heading)) * k];
+    const rim = half - 13;
+    let [sx, sy] = at(stop.x - van.x, stop.z - van.z);
+    sy += AHEAD;
+    const far = Math.hypot(sx, sy), away = far > rim;
+    if (away) { sx *= rim / far; sy *= rim / far; }
+    c.lineWidth = 2; c.lineJoin = 'round'; c.strokeStyle = '#fff7e6'; c.fillStyle = '#c5352a';
+    c.save(); c.translate(half + sx, half + sy);
+    c.beginPath();
+    // Too far for the map: an arrow at the rim shows which way to go.
+    if (away) { c.rotate(Math.atan2(sx, -sy)); c.moveTo(0, -10); c.lineTo(8, 6); c.lineTo(-8, 6); c.closePath(); } else c.arc(0, 0, 6.5, 0, 7);
+    c.fill(); c.stroke(); c.restore();
+    c.save(); c.translate(half, half + AHEAD);
+    c.fillStyle = '#0e6a5b'; c.beginPath(); c.moveTo(0, -11); c.lineTo(7.5, 8); c.lineTo(0, 4); c.lineTo(-7.5, 8); c.closePath(); c.fill(); c.stroke(); c.restore();
+    const [nx, ny] = at(0, 1), long = Math.hypot(nx, ny);
+    c.font = '700 14px "Segoe UI", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = '#241f1c'; c.fillStyle = '#fff7e6';
+    const px = half + (nx / long) * (half - 12), py = half + (ny / long) * (half - 12);
+    c.strokeText('N', px, py); c.fillText('N', px, py);
   }
 
   note(text: string) {

@@ -62,4 +62,17 @@ describe('the city', () => {
       }
     }
   });
+
+  it('has both food sellers, clear of deliveries, lanes and each other', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const city = makeCity(seed);
+      expect(new Set(city.stalls.map(s => s.kind)).size).toBe(2);
+      expect(city.stalls.length).toBeGreaterThan(20);
+      for (const s of city.stalls) {
+        for (const stop of city.stops) expect(Math.hypot(s.x - stop.x, s.z - stop.z)).toBeGreaterThan(9);
+        for (const l of city.lanes) expect(s.ground.minX < l.maxX && s.ground.maxX > l.minX && s.ground.minZ < l.maxZ && s.ground.maxZ > l.minZ).toBe(false);
+        for (const o of city.stalls) if (o !== s) expect(Math.hypot(s.x - o.x, s.z - o.z)).toBeGreaterThan(8);
+      }
+    }
+  });
 });
