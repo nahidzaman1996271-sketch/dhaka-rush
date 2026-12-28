@@ -1,4 +1,4 @@
-import { PHONE } from '../device';
+import { detail } from './quality';
 import { type BufferGeometry, BoxGeometry, type Camera, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, Quaternion, Vector3 } from 'three';
 import { newCart } from '../sim/carts';
 import { groundAt, type City } from '../sim/city';
@@ -194,7 +194,7 @@ export class StallsView {
     const near = (p: Vec) => Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < NEAR;
     run.carts.forEach((c, n) => {
       const { group, loose, pool, half } = this.carts[n], stands = c.state === 'stand', turn = c.stall.heading;
-      if (PHONE) group.visible = Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 80;
+      group.visible = detail.rich || Math.hypot(c.x - camera.position.x, c.z - camera.position.z) < 80;
       loose.forEach(m => { m.visible = stands && near(c); });
       pool.visible = stands && poolLight.visible && group.visible;
       if (stands) { group.position.set(c.x, 0, c.z); group.rotation.set(0, turn, 0); return; }

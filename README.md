@@ -29,7 +29,7 @@ Then open http://localhost:5190. On Windows you can double-click `Play.cmd` inst
 | M | sound on or off |
 | Esc or P | pause and settings (sound, music, calmer camera, day or night) |
 
-**On a phone or tablet** the controls appear on the glass: a steering bar under the left thumb; Go, Back, Slide and Horn under the right. Slide your thumb from Go to Slide to drift. Hold the phone sideways for the widest view (Android turns by itself when you press Start); upright works too. Phones get a lighter picture. It was tested with an imitated phone screen and real touch events, not on a real phone yet.
+**On a phone or tablet** the controls appear on the glass: a steering bar under the left thumb; Go, Back, Slide and Horn under the right. Slide your thumb from Go to Slide to drift. Hold the phone sideways for the widest view (Android turns by itself when you press Start); upright works too. Phones start with a lighter picture and raise it by themselves as far as it stays smooth.
 
 A game controller works in theory: right trigger to go, left trigger to brake, left stick to steer. It has not been tested with a real one yet.
 
