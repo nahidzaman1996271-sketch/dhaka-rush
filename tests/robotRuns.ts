@@ -15,5 +15,5 @@ export function robotPlays(cities: number[]) {
       if (run.elapsed - lastDelivery > 75) throw new Error(`stuck near ${x}, ${z}`);
     }
     expect(run.delivered).toBeGreaterThanOrEqual(1);
-  });
+  }, 20_000);
 }

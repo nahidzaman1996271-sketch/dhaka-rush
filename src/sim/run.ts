@@ -1,6 +1,7 @@
 import { crossing, HALF, makeCity, roadAt, type City, type Stop } from './city';
 import { clamp, distance, pick, seeded, type Random } from './math';
 import { newProp, stepProps, type Prop } from './props';
+import { makeWalkers, stepWalkers, type Walker } from './walkers';
 import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
 
 export const STEP = 1 / 60;
@@ -8,13 +9,20 @@ export const STOP_RADIUS = 3.6;
 const STOP_SPEED = 9;
 const START_TIME = 50;
 const TAKA_PER_CRATE = 20;
+const PERFECT_BONUS = 10;
+const MAX_STREAK = 6;
+/** Taka you lose for every person you knock over. */
+const FINE = 20;
 
 /** Things the picture and the sound should react to. The rules never wait for them. */
 export type GameEvent =
   | { type: 'hit'; force: number }
   | { type: 'smash'; count: number }
   | { type: 'crateLost'; left: number }
-  | { type: 'delivered'; crates: number; taka: number; seconds: number }
+  | { type: 'delivered'; crates: number; taka: number; seconds: number; streak: number }
+  | { type: 'scare'; count: number }
+  | { type: 'knock'; count: number; fine: number }
+  | { type: 'angry' }
   | { type: 'over' };
 
 /** One timed delivery run. It knows nothing about graphics, so a robot can play it thousands of times faster. */
@@ -22,11 +30,14 @@ export class Run {
   readonly city: City;
   readonly van: Van;
   readonly props: Prop[];
+  readonly walkers: Walker[];
   stop: Stop;
   timeLeft = START_TIME;
   elapsed = 0;
   taka = 0;
   delivered = 0;
+  /** Deliveries in a row with every crate still on board. */
+  streak = 0;
   over = false;
   private random: Random;
 
@@ -34,6 +45,7 @@ export class Run {
     this.city = city;
     this.random = seeded(seed + 1);
     this.props = city.props.map(newProp);
+    this.walkers = makeWalkers(city, seed);
     this.van = newVan({ x: roadAt(2) - 3, z: crossing(14).z + 12 }, 0);
     this.stop = this.nextStop();
   }
@@ -48,6 +60,15 @@ export class Run {
     if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
     const count = stepProps(this.props, this.van, STEP);
     if (count) events.push({ type: 'smash', count });
+    const people = stepWalkers(this.walkers, this.van, controls.horn, this.city, STEP);
+    if (people.scared) events.push({ type: 'scare', count: people.scared });
+    if (people.angry) events.push({ type: 'angry' });
+    if (people.knocked) {
+      const fine = Math.min(this.taka, people.knocked * FINE);
+      this.taka -= fine;
+      this.streak = 0;
+      events.push({ type: 'knock', count: people.knocked, fine });
+    }
     this.elapsed += STEP;
     this.timeLeft = Math.max(0, this.timeLeft - STEP);
     if (distance(this.van, this.stop) < STOP_RADIUS && speedKmh(this.van) < STOP_SPEED) events.push(this.deliver());
@@ -59,14 +80,16 @@ export class Run {
   }
 
   private deliver(): GameEvent {
-    const crates = this.van.crates, taka = crates * TAKA_PER_CRATE;
+    const { crates } = this.van;
+    this.streak = crates === CRATES ? this.streak + 1 : 0;
+    const taka = crates * TAKA_PER_CRATE + Math.max(0, Math.min(this.streak, MAX_STREAK) - 1) * PERFECT_BONUS;
     this.taka += taka;
     this.delivered++;
     this.van.crates = CRATES;
     this.stop = this.nextStop();
     const seconds = this.timeFor(this.stop);
     this.timeLeft = Math.min(60, this.timeLeft + seconds);
-    return { type: 'delivered', crates, taka, seconds };
+    return { type: 'delivered', crates, taka, seconds, streak: this.streak };
   }
 
   /** Time for a trip shrinks a little with every delivery, so every run ends. */

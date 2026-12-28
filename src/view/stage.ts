@@ -25,7 +25,9 @@ export class Stage {
   private spent = 0;
   private previous = 0;
   private settled = false;
+  private last: [x: number, z: number, fast: number, time: number] | null = null;
   quality = LEVELS.length - 1;
+  calm = false;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -47,7 +49,8 @@ export class Stage {
     shadow.bias = -0.0004;
     shadow.normalBias = 0.06;
     this.scene.add(this.sun, this.sun.target, this.sky);
-    addEventListener('resize', () => this.resize());
+    // A paused game draws no new frames, so the last one is drawn again at the new size.
+    addEventListener('resize', () => { this.resize(); if (this.last) this.render(...this.last); });
     this.resize();
   }
 
@@ -91,16 +94,17 @@ export class Stage {
 
   /** `fast` runs from 0 (standing) to 1 (top speed). */
   render(x: number, z: number, fast: number, time: number) {
+    this.last = [x, z, fast, time];
     this.sun.position.set(x + SUN.x * 90, SUN.y * 90, z + SUN.z * 90);
     this.sun.target.position.set(x, 0, z);
     this.sky.position.copy(this.camera.position);
-    if (LEVELS[this.quality].film) this.film.render(this.scene, this.camera, 0.11 * fast ** 3, time);
+    if (LEVELS[this.quality].film) this.film.render(this.scene, this.camera, this.calm ? 0 : 0.11 * fast ** 3, time);
     else this.renderer.render(this.scene, this.camera);
   }
 }
 
 function makeSky() {
-  return new Mesh(new SphereGeometry(400, 32, 20), new ShaderMaterial({
+  const sky = new Mesh(new SphereGeometry(400, 32, 20), new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false,
     uniforms: { high: { value: new Color(LOOK.sky) }, clouds: { value: noise() }, sun: { value: SUN } },
     vertexShader: 'varying vec3 dir; void main(){ dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -121,4 +125,6 @@ void main() {
   #include <colorspace_fragment>
 }`,
   }));
+  sky.renderOrder = 9;
+  return sky;
 }

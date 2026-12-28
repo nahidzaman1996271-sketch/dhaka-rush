@@ -1,0 +1,128 @@
+import type { City } from './city';
+import { clamp, seeded, type Vec } from './math';
+import type { Van } from './van';
+
+const COUNT = 170;
+const INSET = 1.9;
+
+const LIE = 1.5;
+const RISE = 0.9;
+const ANGRY = 1.8;
+
+/** Someone out on the footpath. `along` is how far round their block they are; `ox, oz` is how far they are from their path. */
+export interface Walker extends Vec {
+  block: number; along: number; pace: number; ox: number; oz: number; heading: number; hop: number; look: number; scared: boolean;
+  /** What the van did to them. They always get up again. */
+  fall: 'no' | 'fly' | 'lie' | 'rise' | 'angry';
+  clock: number; y: number; vx: number; vy: number; vz: number;
+  /** How far the body is tipped over: 0 standing, a quarter turn back when lying down. */
+  tilt: number; spin: number;
+}
+
+export function makeWalkers(city: City, seed: number): Walker[] {
+  const random = seeded(seed + 5);
+  return Array.from({ length: COUNT }, () => {
+    const pace = (0.8 + random() * 0.7) * (random() < 0.5 ? -1 : 1);
+    const w: Walker = { block: Math.floor(random() * city.blocks.length), along: random() * 180, pace, ox: 0, oz: 0, heading: 0, hop: 0, look: random(), scared: false, x: 0, z: 0, fall: 'no', clock: 0, y: 0, vx: 0, vy: 0, vz: 0, tilt: 0, spin: 0 };
+    place(w, city);
+    return w;
+  });
+}
+
+/** Turns "how far round the block" into a place and a direction. */
+function place(w: Walker, city: City) {
+  const b = city.blocks[w.block], side = b.maxX - b.minX - INSET * 2;
+  const lap = ((w.along % (side * 4)) + side * 4) % (side * 4), edge = Math.floor(lap / side), at = lap - edge * side;
+  const x0 = b.minX + INSET, x1 = b.maxX - INSET, z0 = b.minZ + INSET, z1 = b.maxZ - INSET;
+  const [x, z, dx, dz] = [[x0 + at, z0, 1, 0], [x1, z0 + at, 0, 1], [x1 - at, z1, -1, 0], [x0, z1 - at, 0, -1]][edge];
+  w.x = x + w.ox; w.z = z + w.oz;
+  return Math.atan2(dx * w.pace, dz * w.pace);
+}
+
+export interface Reaction { scared: number; knocked: number; angry: number }
+
+/** People walk their block and jump aside when they see the van. One in three isn't looking, unless you use the horn. */
+export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: City, dt: number): Reaction {
+  const fx = Math.sin(van.heading), fz = Math.cos(van.heading), speed = Math.hypot(van.vx, van.vz);
+  const out: Reaction = { scared: 0, knocked: 0, angry: 0 };
+  for (const w of walkers) {
+    if (w.fall !== 'no') { if (recover(w, van, city, dt)) out.angry++; continue; }
+    const dx = w.x - van.x, dz = w.z - van.z, far = dx * dx + dz * dz;
+    let wantX = 0, wantZ = 0, danger = false;
+    if (far < 400) {
+      const front = dx * fx + dz * fz, ahead = front * (van.forward < -0.5 ? -1 : 1), side = dx * fz - dz * fx;
+      if (speed > 2.5 && Math.abs(front) < 1.85 && Math.abs(side) < 0.92) { knock(w, van, side, speed); out.knocked++; continue; }
+      const dreaming = (w.look * 23) % 1 < 0.34;
+      const sees = horn ? 4 + speed * 1.1 : dreaming ? 1.6 + speed * 0.12 : 2.6 + speed * 0.75;
+      danger = ahead > -2.4 && ahead < sees && Math.abs(side) < 1.7;
+      if (danger) {
+        let way = side < 0 ? -1 : 1;
+        if (blocked(city, w.x + fz * way, w.z - fx * way)) way = -way;
+        const push = 2.1 - side * way;
+        wantX = w.ox + fz * way * push; wantZ = w.oz - fx * way * push;
+      } else if (far < 40) { wantX = w.ox; wantZ = w.oz; }
+    }
+    if (danger && !w.scared && speed > 4) { w.hop = 1; out.scared++; }
+    w.scared = danger;
+    const quick = danger ? 3.4 + speed * 0.25 : 1.6, gx = wantX - w.ox, gz = wantZ - w.oz, gap = Math.hypot(gx, gz);
+    const go = gap > 0 ? Math.min(1, (quick * dt) / gap) : 0;
+    w.ox += gx * go; w.oz += gz * go;
+    w.hop = Math.max(0, w.hop - dt * 2.6);
+    if (!danger) w.along += w.pace * dt;
+    const facing = place(w, city);
+    w.heading = danger ? Math.atan2(van.x - w.x, van.z - w.z) : facing;
+  }
+  return out;
+}
+
+/** Sends someone flying, and shakes the cargo. */
+function knock(w: Walker, van: Van, side: number, speed: number) {
+  const way = side < 0 ? -1 : 1, out = 1 + speed * 0.12;
+  w.vx = van.vx * 0.85 + Math.cos(van.heading) * way * out;
+  w.vz = van.vz * 0.85 - Math.sin(van.heading) * way * out;
+  w.vy = 2 + speed * 0.24;
+  w.spin = -(3 + speed * 0.45);
+  w.heading = Math.atan2(-van.vx, -van.vz);
+  w.fall = 'fly'; w.clock = 0; w.y = 0.05; w.tilt = 0; w.hop = 0; w.scared = false;
+  van.vx *= 0.82; van.vz *= 0.82;
+  van.swaySpeed += (van.sway < 0 ? -1 : 1) * speed * 0.07;
+}
+
+/** Fly, slide, lie still, get up, complain. Returns true at the moment they start to complain. */
+function recover(w: Walker, van: Van, city: City, dt: number): boolean {
+  w.clock += dt;
+  if (w.fall === 'fly' || w.fall === 'lie') {
+    if (blocked(city, w.x + w.vx * dt, w.z)) w.vx *= -0.3;
+    if (blocked(city, w.x, w.z + w.vz * dt)) w.vz *= -0.3;
+    w.ox += w.vx * dt; w.oz += w.vz * dt;
+  }
+  if (w.fall === 'fly') {
+    w.vy -= 13 * dt; w.y += w.vy * dt; w.tilt += w.spin * dt;
+    if (w.y <= 0) {
+      w.y = 0;
+      w.vx *= 0.6; w.vz *= 0.6; w.spin *= 0.5;
+      if (w.vy < -2.4) w.vy *= -0.32;
+      else { w.fall = 'lie'; w.clock = 0; w.vy = 0; w.tilt = ((w.tilt % FULL) - FULL) % FULL; }
+    }
+  } else if (w.fall === 'lie') {
+    const stop = Math.exp(-dt * 5);
+    w.vx *= stop; w.vz *= stop;
+    w.tilt += (-Math.PI / 2 - w.tilt) * (1 - Math.exp(-dt * 14));
+    if (w.clock > LIE) { w.fall = 'rise'; w.clock = 0; }
+  } else if (w.fall === 'rise') {
+    const t = clamp(w.clock / RISE, 0, 1);
+    w.tilt = (-Math.PI / 2) * (1 - t * t * (3 - 2 * t));
+    if (t === 1) { w.fall = 'angry'; w.clock = 0; w.tilt = 0; place(w, city); return true; }
+  } else {
+    w.heading = Math.atan2(van.x - w.x, van.z - w.z);
+    if (w.clock > ANGRY) w.fall = 'no';
+  }
+  place(w, city);
+  return false;
+}
+const FULL = Math.PI * 2;
+
+function blocked(city: City, x: number, z: number) {
+  for (const b of city.solids.near(x, z, 0.4)) if (x > b.minX - 0.3 && x < b.maxX + 0.3 && z > b.minZ - 0.3 && z < b.maxZ + 0.3) return true;
+  return false;
+}

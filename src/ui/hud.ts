@@ -39,6 +39,7 @@ export class Hud {
     const { van, stop } = run;
     this.text('time', Math.ceil(run.timeLeft).toString());
     this.text('taka', `৳${run.taka}`);
+    this.text('streak', run.streak > 1 ? `${run.streak} perfect in a row` : '');
     this.text('speed', `${Math.round(speedKmh(van))} km/h`);
     $('time').classList.toggle('low', run.timeLeft < 10);
     [...$('crates').children].forEach((el, n) => el.classList.toggle('gone', n >= van.crates));
@@ -71,7 +72,15 @@ export class Hud {
     this.noteTimer = 1.8;
   }
 
-  screen(name: 'title' | 'play' | 'over') { document.body.dataset.screen = name; }
+  /** A quick jump in size for a number that just changed. */
+  pop(id: 'taka' | 'time' | 'crates') { $(id).animate([{ transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
+
+  /** Shows a screen and puts the keyboard on its main button. */
+  screen(name: 'title' | 'play' | 'pause' | 'over') {
+    document.body.dataset.screen = name;
+    if (name === 'play') (document.activeElement as HTMLElement | null)?.blur();
+    else document.querySelector<HTMLElement>(`.${name} button`)?.focus({ preventScroll: true });
+  }
 
   result(run: Run, best: number, isBest: boolean) {
     $('earned').textContent = `৳${run.taka}`;

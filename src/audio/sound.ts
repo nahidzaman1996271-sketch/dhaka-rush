@@ -1,10 +1,14 @@
 import { clamp } from '../sim/math';
 import { FEEL, type Van } from '../sim/van';
+import { Music } from './music';
 
 /** All sound is made here with the Web Audio API. There are no sound files. */
 export class Sound {
   private ctx: AudioContext | null = null;
+  private master!: GainNode;
   private out!: GainNode;
+  private musicBus!: GainNode;
+  private music!: Music;
   private motor!: OscillatorNode;
   private whine!: OscillatorNode;
   private motorGain!: GainNode;
@@ -12,20 +16,34 @@ export class Sound {
   private skid!: GainNode;
   private hornGain!: GainNode;
   private noise!: AudioBuffer;
-  muted = false;
+  private on = { sound: true, music: true };
+  /** Reads the finished mix. Used by checks, never by the game. */
+  meter!: AnalyserNode;
 
   /** Browsers allow sound only after a key press or a click. */
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
     const ctx = (this.ctx = new AudioContext());
-    const squash = ctx.createDynamicsCompressor();
+    // Effects and music meet in the master. The limiter is only a safety net against several crashes at once.
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -5; limit.knee.value = 3; limit.ratio.value = 16; limit.attack.value = 0.002; limit.release.value = 0.12;
+    this.master = ctx.createGain();
     this.out = ctx.createGain();
-    this.out.gain.value = this.muted ? 0 : 0.6;
-    this.out.connect(squash).connect(ctx.destination);
+    this.out.gain.value = 0.55;
+    this.musicBus = ctx.createGain();
+    this.musicBus.gain.value = this.on.music ? 0.3 : 0;
+    this.meter = ctx.createAnalyser();
+    this.master.gain.value = this.on.sound ? 1 : 0;
+    this.out.connect(this.master); this.musicBus.connect(this.master);
+    // Three quarters leaves room, so the loudest moment stays under the usual limit for games (-1 dB).
+    const room = ctx.createGain();
+    room.gain.value = 0.75;
+    this.master.connect(limit).connect(room).connect(this.meter).connect(ctx.destination);
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
 
+    this.music = new Music(ctx, this.musicBus, this.noise);
     [this.motor, this.motorGain] = this.tone('sawtooth', 50, 420);
     [this.whine, this.whineGain] = this.tone('triangle', 300, 2400);
     this.skid = this.hiss('bandpass', 1500, 0.9);
@@ -58,7 +76,7 @@ export class Sound {
     return gain;
   }
 
-  update(van: Van, driving: number, horn: boolean, playing: boolean) {
+  update(van: Van, driving: number, horn: boolean, playing: boolean, hurry: boolean, dt: number) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime, fast = clamp(Math.abs(van.forward) / FEEL.topSpeed, 0, 1), on = playing ? 1 : 0;
     const to = (p: AudioParam, v: number, quick = 0.05) => p.setTargetAtTime(v, now, quick);
@@ -68,6 +86,7 @@ export class Sound {
     to(this.whineGain.gain, on * fast * (0.018 + Math.abs(driving) * 0.022));
     to(this.skid.gain, on * clamp((Math.abs(van.sliding) - 1.4) / 6, 0, 1) * 0.3);
     to(this.hornGain.gain, on * (horn ? 0.3 : 0), 0.012);
+    this.music.update(playing ? fast : 0, playing && hurry, dt);
   }
 
   private note(frequency: number, at: number, length: number, volume: number, type: OscillatorType = 'triangle', slideTo = frequency) {
@@ -82,16 +101,28 @@ export class Sound {
     osc.start(t); osc.stop(t + length);
   }
 
-  hit(force: number) { this.note(110, 0, 0.22, clamp(force / 12, 0.1, 0.7), 'sine', 38); this.note(230, 0, 0.07, clamp(force / 20, 0.05, 0.3), 'square', 90); }
+  /** Each crash is a little higher or lower, so the same sound never repeats exactly. */
+  hit(force: number) { const p = 0.88 + Math.random() * 0.24; this.note(110 * p, 0, 0.22, clamp(force / 12, 0.1, 0.7), 'sine', 38); this.note(230 * p, 0, 0.07, clamp(force / 20, 0.05, 0.3), 'square', 90); }
   smash() { for (let n = 0; n < 3; n++) this.note(380 + Math.random() * 500, n * 0.035, 0.07, 0.14, 'square', 200); }
   crateLost() { this.note(420, 0, 0.3, 0.3, 'triangle', 150); this.note(150, 0.22, 0.14, 0.4, 'sine', 60); }
-  delivered(crates: number) { [523, 659, 784, 1047].slice(0, crates + 1).forEach((f, n) => this.note(f, n * 0.085, 0.4, 0.28)); }
+  /** Rises with every perfect delivery in a row. */
+  delivered(crates: number, streak: number) { const up = 2 ** ((Math.min(streak, 6) - (streak ? 1 : 0)) / 6); [587, 740, 880, 1175].slice(0, crates + 1).forEach((f, n) => this.note(f * up, n * 0.085, 0.4, 0.26)); }
   tick() { this.note(880, 0, 0.06, 0.16, 'square'); }
   over() { [392, 330, 262].forEach((f, n) => this.note(f, n * 0.2, 0.5, 0.28)); }
 
-  toggle() {
-    this.muted = !this.muted;
-    if (this.ctx) this.out.gain.value = this.muted ? 0 : 0.6;
-    return this.muted;
+  /** Someone shouting "Oi!" as they jump aside. */
+  shout() { const f = 210 + Math.random() * 190; this.note(f, 0, 0.09, 0.14, 'sawtooth', f * 1.35); this.note(f * 1.35, 0.08, 0.2, 0.16, 'sawtooth', f * 0.85); }
+
+  /** A soft thump and a surprised "Aah!" */
+  knock() { const f = 330 + Math.random() * 150; this.note(95, 0, 0.18, 0.6, 'sine', 42); this.note(f, 0.03, 0.34, 0.17, 'sawtooth', f * 0.55); }
+
+  set(sound: boolean, music: boolean) {
+    this.on = { sound, music };
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(sound ? 1 : 0, this.ctx.currentTime, 0.02);
+    this.musicBus.gain.setTargetAtTime(music ? 0.3 : 0, this.ctx.currentTime, 0.1);
   }
+
+  pause() { void this.ctx?.suspend(); }
+  resume() { void this.ctx?.resume(); }
 }

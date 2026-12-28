@@ -1,6 +1,8 @@
 import './style.css';
+import { InstancedMesh, type Object3D } from 'three';
 import { Sound } from './audio/sound';
 import { Input } from './input';
+import { loadSettings, saveSettings } from './settings';
 import { makeCity } from './sim/city';
 import { lerp, wrapAngle } from './sim/math';
 import { Robot } from './sim/robot';
@@ -10,6 +12,7 @@ import { Hud } from './ui/hud';
 import { ChaseCamera } from './view/chase';
 import { makeCityView } from './view/cityView';
 import { Dust, PropsView, StopView } from './view/effects';
+import { PeopleView } from './view/peopleView';
 import { Stage } from './view/stage';
 import { VanView } from './view/vanView';
 
@@ -29,7 +32,12 @@ class Game {
   private chase!: ChaseCamera;
   private run!: Run;
   private robot: Robot | null = null;
-  private state: 'title' | 'play' | 'over' = 'title';
+  private peopleView!: PeopleView;
+  private settings = loadSettings();
+  private state: 'title' | 'play' | 'pause' | 'over' = 'title';
+  /** A heavy crash stops the action for a moment. The camera and the menus keep going. */
+  private frozenUntil = 0;
+  private lastShout = 0;
   private before = { x: 0, z: 0, heading: 0 };
   private spare = 0;
   private time = 0;
@@ -42,19 +50,44 @@ class Game {
     this.begin();
     this.robot = new Robot(0.6);
     this.hud.screen('title');
-    document.getElementById('start')!.onclick = document.getElementById('again')!.onclick = () => this.play();
+    for (const id of ['start', 'again', 'restart']) document.getElementById(id)!.onclick = () => this.play();
+    document.getElementById('resume')!.onclick = () => this.pause(false);
+    for (const name of ['sound', 'music', 'calm'] as const) {
+      const box = document.getElementById(`set-${name}`) as HTMLInputElement;
+      box.onchange = () => { this.settings[name] = box.checked; saveSettings(this.settings); this.applySettings(); };
+    }
+    addEventListener('visibilitychange', () => { if (document.hidden) this.pause(true); });
+    this.applySettings();
     requestAnimationFrame(now => this.frame(now));
   }
 
   private begin() {
     this.run = new Run(1 + Math.floor(Math.random() * 1e6), this.city);
     this.robot = null;
-    if (this.propsView) this.stage.scene.remove(this.propsView.root);
+    if (this.propsView) for (const old of [this.propsView.root, this.peopleView.root]) this.stage.scene.remove(old);
+    if (this.propsView) { release(this.propsView.root); this.peopleView.dispose(); }
     this.propsView = new PropsView(this.run.props);
-    this.stage.scene.add(this.propsView.root);
+    this.peopleView = new PeopleView(this.run.walkers);
+    this.stage.scene.add(this.propsView.root, this.peopleView.root);
     this.stopView.move(this.run.stop);
     this.chase = new ChaseCamera(this.stage.camera, this.run.van.heading);
+    this.chase.calm = this.settings.calm;
+    this.frozenUntil = 0;
     this.before = { ...this.run.van };
+  }
+
+  private applySettings() {
+    const { sound, music, calm } = this.settings;
+    for (const [name, on] of Object.entries(this.settings)) (document.getElementById(`set-${name}`) as HTMLInputElement).checked = on;
+    this.sound.set(sound, music);
+    this.stage.calm = this.chase.calm = calm;
+  }
+
+  private pause(on: boolean) {
+    if (this.state !== (on ? 'play' : 'pause')) return;
+    this.state = on ? 'pause' : 'play';
+    if (on) this.sound.pause(); else this.sound.resume();
+    this.hud.screen(this.state);
   }
 
   private play() {
@@ -66,9 +99,10 @@ class Game {
   }
 
   private press(code: string) {
-    if (code === 'KeyM') this.hud.note(this.sound.toggle() ? 'Sound off' : 'Sound on');
+    if (code === 'KeyM') { this.settings.sound = !this.settings.sound; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sound ? 'Sound on' : 'Sound off'); }
     if (code === 'KeyR' && this.state === 'play') this.play();
-    if ((code === 'Enter' || code === 'Space') && this.state !== 'play' && this.time - this.overAt > 0.8) this.play();
+    if (code === 'Escape' || code === 'KeyP') this.pause(this.state === 'play');
+    if (code === 'Enter' && document.activeElement === document.body && (this.state === 'title' || (this.state === 'over' && this.time - this.overAt > 0.8))) this.play();
   }
 
   /** The rules run in equal steps. The picture fills in between them, whatever the screen's speed. */
@@ -76,8 +110,9 @@ class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.stage.watch((now - this.last) / 1000);
     this.last = now;
+    if (this.state === 'pause') { requestAnimationFrame(next => this.frame(next)); return; }
     this.time += dt;
-    this.spare += dt;
+    if (now >= this.frozenUntil) this.spare += dt;
     let controls = this.state === 'play' ? this.input.read() : IDLE;
     while (this.spare >= STEP) {
       if (this.robot) controls = this.robot.drive(this.run);
@@ -91,11 +126,12 @@ class Game {
     this.vanView.update(van, x, z, heading, this.time, dt);
     this.stopView.update(this.time);
     this.propsView.update();
+    this.peopleView.update(this.run.walkers, x, z, heading, this.time);
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
     if (Math.abs(van.forward) > 7 && Math.random() < dt * 22) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
     this.dust.update(dt, this.stage.camera.quaternion);
     this.chase.update(van, x, z, heading, this.city.solids, this.time, dt);
-    this.sound.update(van, controls.drive, controls.horn, this.state === 'play');
+    this.sound.update(van, controls.drive, controls.horn, this.state === 'play', this.run.timeLeft < 10, dt);
     this.hud.update(this.run, dt);
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
     requestAnimationFrame(next => this.frame(next));
@@ -105,13 +141,36 @@ class Game {
     const live = this.state === 'play', { van } = this.run;
     if (e.type === 'delivered') this.stopView.move(this.run.stop);
     if (e.type === 'over' && !live) { this.begin(); this.robot = new Robot(0.6); return; }
-    if (e.type === 'hit') { this.chase.bump(e.force); for (let n = 0; n < 5; n++) this.dust.puff(van.x + Math.sin(van.heading) * 1.4, van.z + Math.cos(van.heading) * 1.4, 0.35); }
+    if (e.type === 'hit') { this.crash(e.force); for (let n = 0; n < 5; n++) this.dust.puff(van.x + Math.sin(van.heading) * 1.4, van.z + Math.cos(van.heading) * 1.4, 0.35); }
     if (!live) return;
     if (e.type === 'hit') this.sound.hit(e.force);
     if (e.type === 'smash') this.sound.smash();
     if (e.type === 'crateLost') { this.sound.crateLost(); this.hud.note(e.left ? 'A crate fell off!' : 'No crates left. Get to the next stop to load more'); }
-    if (e.type === 'delivered') { this.sound.delivered(e.crates); this.hud.note(e.crates ? `+৳${e.taka}   +${e.seconds} s` : `Nothing left to deliver   +${e.seconds} s`); }
+    if (e.type === 'crateLost') this.hud.pop('crates');
+    if (e.type === 'knock') {
+      this.sound.knock();
+      this.chase.bump(0.5);
+      if (!this.settings.calm) this.frozenUntil = Math.max(this.frozenUntil, performance.now() + 55);
+      if (e.fine) this.hud.pop('taka');
+      this.hud.note(`Watch out for people!${e.fine ? `\n-৳${e.fine}` : ''}`);
+    }
+    if (e.type === 'angry') this.sound.shout();
+    if (e.type === 'scare' && this.time - this.lastShout > 0.35) { this.lastShout = this.time; this.sound.shout(); }
+    if (e.type === 'delivered') {
+      this.sound.delivered(e.crates, e.streak);
+      this.vanView.pop();
+      this.hud.pop('taka'); this.hud.pop('time');
+      const words = e.streak > 1 ? `${e.streak} perfect in a row!` : e.streak ? 'Perfect!' : e.crates ? 'Delivered' : 'Nothing left to deliver';
+      this.hud.note(`${words}\n${e.taka ? `+৳${e.taka}   ` : ''}+${e.seconds} s`);
+    }
     if (e.type === 'over') this.finish();
+  }
+
+  /** Light knocks shake a little, heavy crashes also freeze the picture for a tenth of a second. */
+  private crash(force: number) {
+    this.chase.bump(force < 3 ? 0.15 : force < 7 ? 0.4 : 0.8);
+    const now = performance.now();
+    if (this.state === 'play' && !this.settings.calm && force >= 3 && now > this.frozenUntil + 200) this.frozenUntil = now + (force < 7 ? 45 : 100);
   }
 
   private finish() {
@@ -125,6 +184,11 @@ class Game {
     this.hud.result(this.run, Math.max(best, this.run.taka), isBest);
     this.hud.screen('over');
   }
+}
+
+/** Gives the graphics chip its memory back when a run is replaced. */
+function release(old: Object3D) {
+  old.traverse(o => { if (o instanceof InstancedMesh) { o.geometry.dispose(); o.material.dispose(); o.dispose(); } });
 }
 
 const game = new Game();

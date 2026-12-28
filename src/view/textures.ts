@@ -4,6 +4,40 @@ import { LOOK } from './look';
 
 type Paint = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 
+/** Woven cloth. White areas take the colour of whoever wears it. */
+export const fabric = (kind: 'plain' | 'check' | 'saree' | 'gamcha') => {
+  const t = paint(256, 256, (c, w, h) => {
+    c.fillStyle = kind === 'gamcha' ? LOOK.vanRed : '#f2f0ec'; c.fillRect(0, 0, w, h);
+    const bars = (color: string, places: number[], size: number, across: boolean) => { c.fillStyle = color; for (const at of places) if (across) c.fillRect(0, at, w, size); else c.fillRect(at, 0, size, h); };
+    if (kind === 'check') for (const across of [true, false]) { bars('rgba(20,28,50,.42)', [0, 128], 34, across); bars('rgba(255,255,255,.75)', [60, 188], 7, across); bars('rgba(160,50,40,.5)', [84, 212], 5, across); }
+    if (kind === 'gamcha') for (const across of [true, false]) { bars('rgba(255,244,220,.5)', [0, 64, 128, 192], 22, across); bars('rgba(70,14,12,.5)', [40, 168], 6, across); }
+    if (kind === 'saree') {
+      const random = seeded(12);
+      c.fillStyle = 'rgba(255,214,120,.85)';
+      for (let y = 40; y < h; y += 32) for (let x = (y / 32) % 2 < 1 ? 16 : 32; x < w; x += 32) { c.beginPath(); c.arc(x + random() * 2, y, 3.4, 0, 7); c.fill(); }
+      c.fillStyle = 'rgba(255,205,96,.95)'; c.fillRect(0, h - 30, w, 20);
+      c.fillStyle = 'rgba(90,20,20,.6)'; for (let x = 0; x < w; x += 16) { c.beginPath(); c.moveTo(x, h - 11); c.lineTo(x + 8, h - 28); c.lineTo(x + 16, h - 11); c.fill(); }
+    }
+    // Threads and soft folds.
+    for (let n = 0; n < 256; n += 2) { c.fillStyle = `rgba(0,0,0,${n % 4 ? 0.05 : 0.015})`; c.fillRect(0, n, w, 1); c.fillRect(n, 0, 1, h); }
+    const random = seeded(8);
+    for (let n = 0; n < 9; n++) { const x = random() * w, g = c.createLinearGradient(x, 0, x + 26, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(30,20,20,.15)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x, 0, 26, h); }
+  });
+  if (kind === 'check') t.repeat.set(2, 1.4);
+  return t;
+};
+
+/** Split bamboo woven over and under. */
+export const straw = () => {
+  const t = paint(256, 256, (c, w, h) => {
+    const random = seeded(4);
+    c.fillStyle = '#7a6440'; c.fillRect(0, 0, w, h);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const v = 200 + random() * 50; c.fillStyle = `rgb(${v},${v * 0.95},${v * 0.82})`; if ((x + y) % 2) c.fillRect(x * 16, y * 16 + 2, 17, 12); else c.fillRect(x * 16 + 2, y * 16, 12, 17); }
+  });
+  t.repeat.set(5, 1.2);
+  return t;
+};
+
 /** Planks with grain, knots and nails. */
 export const planks = () => paint(256, 128, (c, w, h) => {
   const random = seeded(21);

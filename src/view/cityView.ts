@@ -14,9 +14,14 @@ const BAY = 3.2;
 export function makeCityView(city: City): Group {
   const root = new Group(), random = seeded(77);
   root.add(...makeGround(city), ...makeBuildings(city, random));
-  root.add(...makeTrees(city.trees, random), makePoles(city.poles), makeWires(city.poles));
+  const poles = makePoles(city.poles), trees = makeTrees(city.trees, random);
+  // Things that hide other things are drawn first. The road costs the most for each pixel, so it comes nearly last.
+  for (const m of [poles, ...trees]) m.renderOrder = 2;
+  root.add(...trees, poles, makeWires(city.poles));
   return root;
 }
+
+const ordered = (order: number, ...parts: Parameters<typeof still>) => { const mesh = still(...parts); mesh.renderOrder = order; return mesh; };
 
 const still = (geometry: BufferGeometry, material: MeshStandardMaterial, casts = false) => {
   const mesh = new Mesh(geometry, material);
@@ -55,7 +60,8 @@ function makeGround(city: City) {
       }
     }
   }
-  return [road, still(flat.build(), weather(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'wall'))];
+  road.renderOrder = 5;
+  return [road, ordered(4, flat.build(), weather(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 'wall'))];
 }
 
 function makeBuildings(city: City, random: Random) {
@@ -85,7 +91,7 @@ function makeBuildings(city: City, random: Random) {
   const tankMesh = new InstancedMesh(new CylinderGeometry(0.75, 0.8, 1.5, 12), new MeshStandardMaterial({ color: LOOK.tank, roughness: 0.6 }), tanks.length);
   tanks.forEach((m, n) => tankMesh.setMatrixAt(n, m));
   tankMesh.castShadow = true;
-  return [still(walls.build(), painted(facade(), 3), true), still(fronts.build(), painted(shops(), 2), true), still(plain.build(), dull, true), still(boards.build(), new MeshStandardMaterial({ map: signs(), vertexColors: true, roughness: 0.45 })), tankMesh];
+  return [ordered(3, walls.build(), painted(facade(), 3), true), ordered(2, fronts.build(), painted(shops(), 2), true), still(plain.build(), dull, true), still(boards.build(), new MeshStandardMaterial({ map: signs(), vertexColors: true, roughness: 0.45 })), tankMesh];
 }
 
 /** True if there is open ground in front of this side. */
@@ -161,6 +167,10 @@ function instances(geometry: BufferGeometry, color: string, spots: readonly Vec[
 function makeTrees(trees: readonly Vec[], random: Random) {
   const crowns = trees.flatMap(t => Array.from({ length: 3 }, (_, n) => ({ x: t.x + (random() - 0.5) * 2.4, z: t.z + (random() - 0.5) * 2.4, y: 4.6 + n * 0.8, s: 1.5 + random() * 0.8 })));
   const crown = instances(crownShape(random), LOOK.leaves, crowns, (o, p) => { const c = p as (typeof crowns)[number]; o.position.set(c.x, c.y, c.z); o.rotation.y = c.x * 9; o.scale.set(c.s * 1.15, c.s, c.s * 1.15); });
+  // Leaves right in front of the camera thin out, so a tree never hides the road.
+  crown.material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (length(vViewPosition) < 4. + 5. * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;');
+  };
   Object.assign(crown.material, { map: leaves(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
   return [
     instances(new CylinderGeometry(0.16, 0.26, 4.4, 7), LOOK.trunk, trees, (o, p) => o.position.set(p.x, 2.2, p.z)),

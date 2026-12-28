@@ -1,7 +1,8 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, TorusGeometry } from 'three';
-import { CRATES, type Van } from '../sim/van';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, TorusGeometry, Vector3 } from 'three';
+import { CRATES, FEEL, type Van } from '../sim/van';
 import { LOOK } from './look';
-import { flat, makePerson, part } from './people';
+import { Driver } from './driver';
+import { flat, part } from './parts';
 import { bumps } from './surfaces';
 import { planks, soft, vanArt } from './textures';
 
@@ -33,6 +34,12 @@ export class VanView {
   private wheels: Group[] = [];
   private crates: Group[] = [];
 
+  private driver = new Driver();
+  private popped = 1;
+
+  /** New crates land with a small bounce. */
+  pop() { this.popped = 0; }
+
   constructor() {
     const metal = flat(LOOK.metal, 0.5), green = flat(LOOK.vanBody, 0.32), yellow = flat(LOOK.vanYellow, 0.38), wood = woodGrain();
     const art = new MeshStandardMaterial({ map: vanArt(), roughness: 0.32 });
@@ -53,14 +60,8 @@ export class VanView {
     const beam = part(new CylinderGeometry(0.045, 0.045, 1.5, 8), metal, 0, 0.72, 0.62);
     beam.rotation.x = Math.PI / 2 - 0.12;
     body.add(beam, part(new BoxGeometry(0.72, 0.34, 0.42), green, 0, 0.55, -0.1), part(new BoxGeometry(0.42, 0.1, 0.42), flat('#7a2a24'), 0, 1.0, 0.36), part(new CylinderGeometry(0.05, 0.05, 0.3, 8), metal, 0, 0.83, 0.36));
-    const driver = makePerson('#e6e0d2', '#3f5f86', true).body;
-    driver.position.set(0, 0.98, 0.34);
-    driver.rotation.x = 0.08;
-    // A red gamcha round the neck.
-    const scarf = part(new TorusGeometry(0.15, 0.045, 8, 16), flat(LOOK.vanRed), 0, 0.64, 0.01);
-    scarf.rotation.x = Math.PI / 2 - 0.2;
-    driver.add(scarf);
-    body.add(driver);
+    this.driver.root.position.set(0, 1.13, 0.33);
+    body.add(this.driver.root, part(new BoxGeometry(0.56, 0.04, 0.34), wood, 0, 0.6, 0.86));
 
     this.fork.position.set(0, 0, 1.2);
     const stem = part(new CylinderGeometry(0.04, 0.04, 1.0, 8), metal, 0, 0.92, -0.1);
@@ -117,7 +118,13 @@ export class VanView {
     this.body.rotation.z = -van.lean * 1.15;
     this.body.position.y = Math.sin(time * 31) * 0.008 * Math.min(1, speed / 4) + Math.sin(time * 17) * 0.006 * Math.min(1, speed / 8);
     this.fork.rotation.y = van.steer * 1.25;
+    this.root.updateMatrixWorld(true);
+    const grip = (side: number) => this.fork.localToWorld(new Vector3(side * 0.32, 1.4, -0.22));
+    this.driver.ride(van.steer, van.lean, Math.min(1, speed / FEEL.topSpeed), [grip(1), grip(-1)], time, dt);
     for (const w of this.wheels) w.rotation.z -= (van.forward / WHEEL) * dt;
+    this.popped = Math.min(1, this.popped + dt / 0.32);
+    const m = this.popped - 1, ease = 1 + 2.7 * m ** 3 + 1.7 * m ** 2;
+    this.cargo.scale.set(1.2 - 0.2 * ease, 0.4 + 0.6 * ease, 1.2 - 0.2 * ease);
     this.crates.forEach((crate, n) => {
       crate.visible = n < van.crates;
       const top = n === 2;
