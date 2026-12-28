@@ -6,7 +6,13 @@ After each delivery the customer offers you the next load, and you bargain over 
 
 The roads have cycle rickshaws with passengers, CNGs, buses and traffic police at the busy crossings. Everyone keeps left. Fuchka and jhalmuri sellers work on the footpaths, and their carts fly if you hit them. Day turns into night while you play. **Free drive** has no timer: go wherever you like and deliver only if you want to.
 
-Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. Voices for the street and the customers come next (see [PLAN.md](PLAN.md)).
+Made for the Starfield Labs Ultimate AI Game Hackathon by Nahid Ibn Zaman and friends. The street voices are our own.
+
+## Play on Android
+
+Download [Dhaka-Rush.apk](https://github.com/nahidzaman1996271-sketch/dhaka-rush/releases/latest/download/Dhaka-Rush.apk) (5 MB, Android 9 or newer) and open it on your phone. Android asks if you trust apps from outside the Play Store. The game needs no internet. In this version customers use their written lines, not the AI.
+
+GitHub builds the app from this code: see `android/` and `.github/workflows/android.yml`.
 
 ## Play it on your computer
 

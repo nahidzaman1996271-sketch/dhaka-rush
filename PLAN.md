@@ -1,6 +1,6 @@
 # Dhaka Rush: the plan
 
-Waiting for Nahid's and Kaif's OK. No game code is written before that.
+This is the first plan, kept as it was written before any game code. What really happened is in [BUILD_LOG.md](BUILD_LOG.md).
 
 ## The game in one paragraph
 
