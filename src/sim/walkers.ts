@@ -11,6 +11,10 @@ const LIE = 1.5;
 const RISE = 1.7;
 const ANGRY = 2.4;
 
+/** Which of the eight bodies somebody has. The first five are men. */
+export const bodyOf = (w: { look: number }) => Math.floor(((w.look * 13) % 1) * 8);
+export const isMan = (w: { look: number }) => bodyOf(w) < 5;
+
 /** Someone out on the footpath. `along` is how far round their block they are; `ox, oz` is how far they are from their path. */
 export interface Walker extends Vec {
   block: number; along: number; pace: number; ox: number; oz: number; heading: number; hop: number; look: number; scared: boolean;

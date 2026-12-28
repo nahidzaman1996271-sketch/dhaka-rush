@@ -1,5 +1,5 @@
 /** What people shout, and when. The numbers are those of voices/script.txt and of the files in public/voices. */
-export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
+export type Moment = 'start' | 'horn' | 'kerb' | 'crateLost' | 'knock' | 'perfect' | 'hurry' | 'rain' | 'over' | 'manScared' | 'manPavement' | 'manDown' | 'manAngry' | 'busHonk' | 'busHit' | 'busStands' | 'busDrives' | 'busJam';
 
 export const LINES: Record<number, { bn: string; en: string }> = {
   1: { bn: 'চলো রে গাড়ি, আজকে কামাই হবে!', en: 'Come on, van! Today we make money!' },
@@ -11,6 +11,14 @@ export const LINES: Record<number, { bn: string; en: string }> = {
   7: { bn: 'টাইম নাই, টাইম নাই, দোয়া করেন!', en: 'No time, no time! Pray for me!' },
   8: { bn: 'বৃষ্টি নামছে, ফ্রি গোসল!', en: 'Here comes the rain. Free shower!' },
   9: { bn: 'আজকে এই পর্যন্ত, পেটে খিদা!', en: 'That is all for today. I am hungry!' },
+  10: { bn: 'ওরে বাবা, ভ্যান তো উড়ে আসতেছে!', en: 'Oh my, that van is flying at us!' },
+  11: { bn: 'আস্তে চালান ভাই, আমার চা পড়ে যাবে!', en: 'Slow down, brother! You will spill my tea!' },
+  12: { bn: 'ফুটপাতটাও ছাড়বেন না?', en: 'Not even the footpath is safe from you?' },
+  13: { bn: 'এক পায়ের স্যান্ডেল কই গেল?', en: 'Where did my other sandal go?' },
+  14: { bn: 'পড়ি নাই, একটু বিশ্রাম নিতেছি!', en: 'I did not fall. I am having a little rest!' },
+  15: { bn: 'চশমা ঠিক আছে, আমি ঠিক নাই!', en: 'My glasses are fine. I am not!' },
+  16: { bn: 'এইটা রাস্তা, না সার্কাস?', en: 'Is this a road or a circus?' },
+  17: { bn: 'এই এই এই!  /  আআআ!  /  ধুর মিয়া!', en: 'Hey, hey, hey! Aaah! Oh, come on, mister!' },
   42: { bn: 'ওই প্লাস্টিক, বামে চাপ!', en: 'Hey, plastic! Squeeze left!' },
   43: { bn: 'ওই ভ্যান, বামে চাপ! ডানে বাস, পিছেও বাস!', en: 'Hey, van! Squeeze left! Bus on the right, bus behind too!' },
   44: { bn: 'ওস্তাদ, আস্তে! সামনে ভ্যান, ভিতরে হিরো!', en: 'Slowly, boss! A van ahead, with a hero in it!' },
@@ -31,6 +39,11 @@ export const MOMENTS: Record<Moment, { files: number[]; /** A more important lin
   hurry: { files: [7], weight: 4, rest: 25, wait: 0 },
   rain: { files: [8], weight: 2, rest: 40, wait: 1.1 },
   over: { files: [9], weight: 5, rest: 0, wait: 0.75 },
+  // A man on the footpath.
+  manScared: { files: [10, 17, 11], weight: 2, rest: 9, wait: 0.05 },
+  manPavement: { files: [12], weight: 2, rest: 25, wait: 0.05 },
+  manDown: { files: [13, 14], weight: 3, rest: 9, wait: 0.7 },
+  manAngry: { files: [15, 16], weight: 2, rest: 9, wait: 0.1 },
   // The helper who hangs in the door of the bus.
   busHonk: { files: [42, 43, 44], weight: 2, rest: 7, wait: 0.3 },
   busHit: { files: [48], weight: 3, rest: 15, wait: 0.35 },

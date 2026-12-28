@@ -27,7 +27,8 @@ joined = [parts[0]]
 for a, b in parts[1:]:
     if a - joined[-1][1] < 18: joined[-1][1] = b
     else: joined.append([a, b])
-parts = [p for p in joined if p[1] - p[0] > 15]  # shorter bits are clicks and breaths
+strongest = lambda p: max(level(sound[i * STEP:(i + 1) * STEP]) for i in range(*p))
+parts = [p for p in joined if p[1] - p[0] > 15 and strongest(p) > -24]  # shorter or softer bits are clicks and breaths
 
 count = last - first + 1
 pauses = sorted(range(1, len(parts)), key=lambda n: parts[n][0] - parts[n - 1][1], reverse=True)
