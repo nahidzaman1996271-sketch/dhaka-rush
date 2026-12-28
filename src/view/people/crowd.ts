@@ -94,6 +94,7 @@ export class Crowd {
       this.kinds.get(p.model)![far < DETAIL ? 'near' : far < TINY ? 'far' : 'tiny'].add(body.matrix, p.before, p.row, p.blend * p.blend * (3 - 2 * p.blend), p.top, p.low);
     };
     walkers.forEach((w, i) => {
+      if (w.away) return;
       const dx = w.x - eye.x, dz = w.z - eye.z, far = Math.hypot(dx, dz);
       if (far > SEEN || dx * fx + dz * fz < -14) return;
       const p = this.people[i], { strips } = p.model, size = 0.94 + ((w.look * 7) % 1) * 0.1;
@@ -117,6 +118,11 @@ export class Crowd {
       } else if (w.fall === 'angry') this.play(p, 'angry', dt);
       else if (w.scared) this.play(p, 'dodge', dt);
       else if (w.ride) this.play(p, 'idle', dt);
+      else if (w.march?.groom) {
+        // The guests walk while the rickshaw rolls. When it stops, they dance.
+        const { groom, does } = w.march, goes = groom.speed > 0.3;
+        this.play(p, goes ? 'stroll' : does === 'follow' ? (w.look * 53 % 1 < 0.5 ? 'cheer' : 'idle') : does === 'drum' ? 'idle' : 'cheer', dt, goes ? groom.rolled / (strips.stroll.travel * size) + w.look * 9 : undefined);
+      }
       else if (w.job) this.play(p, w.job.cart && w.job.cart.state !== 'stand' ? (w.job.does === 'serve' && far < 25 ? 'angry' : 'idle') : Math.hypot(w.ox, w.oz) > 0.05 ? 'walk' : w.job.does, dt);
       else {
         // The feet move exactly as far as the ground does, so they don't slide.

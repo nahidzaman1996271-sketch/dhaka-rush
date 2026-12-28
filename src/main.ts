@@ -8,6 +8,9 @@ import { lerp, wrapAngle } from './sim/math';
 import { Robot } from './sim/robot';
 import { Run, STEP, type GameEvent } from './sim/run';
 import { FEEL, IDLE } from './sim/van';
+import type { Happening } from './sim/director';
+import { askPaper, askPlan, factsOf } from './news/ask';
+import { ADVICE, FLASHES, PAPER, writtenPaper } from './news/lines';
 import type { Language } from './talk/customers';
 import { Hud } from './ui/hud';
 import { TalkPanel } from './ui/talkPanel';
@@ -19,10 +22,12 @@ import { Crowd } from './view/people/crowd';
 import { makeHeadlight, setLamps } from './view/night';
 import { loadPeople } from './view/people/model';
 import { madeMoves } from './view/people/poses';
+import { RainView } from './view/rain';
 import { Stage } from './view/stage';
 import { StallsView } from './view/stalls';
 import { VanView } from './view/vanView';
 import { VehiclesView } from './view/vehicles';
+import { WeddingView } from './view/wedding';
 
 const CITY = 11;
 const BEST = 'dhaka-rush-best';
@@ -37,6 +42,8 @@ class Game {
   private city = makeCity(CITY);
   private stalls = new StallsView(this.city);
   private birds = new Birds(this.city);
+  private rainView = new RainView();
+  private weddingView = new WeddingView();
   private vanView = new VanView();
   private headlight = makeHeadlight();
   private stopView = new StopView();
@@ -71,9 +78,16 @@ class Game {
   private time = 0;
   private last = performance.now();
   private overAt = 0;
+  /** What the AI wrote about the event that is about to start. */
+  private flash: { event: Happening; line: string } | null = null;
+  private nextThunder = 0;
+  /** The picture for the newspaper: the most exciting moment so far, taken a little after it happened. */
+  private photo = Object.assign(document.createElement('canvas'), { width: 560, height: 315 });
+  private photoRank = 0;
+  private photoDue: { at: number; rank: number } | null = null;
 
   constructor() {
-    this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.stalls.root, this.dust.mesh, this.birds.root);
+    this.stage.scene.add(makeCityView(this.city), this.vanView.root, this.stopView.root, this.stalls.root, this.dust.mesh, this.birds.root, this.rainView.root, this.weddingView.root);
     this.vanView.root.add(this.headlight, this.headlight.target);
     this.hud.drawCity(this.city);
     this.begin();
@@ -84,6 +98,7 @@ class Game {
     press('free', () => this.play(true));
     for (const id of ['again', 'restart']) press(id, () => this.play(this.run.free));
     press('menu', () => this.menu());
+    press('finish', () => { this.sound.resume(); this.finish(); });
     const sky = document.getElementById('set-sky') as HTMLSelectElement;
     sky.onchange = () => { this.settings.sky = sky.value as Settings['sky']; saveSettings(this.settings); };
     const language = document.getElementById('set-language') as HTMLSelectElement;
@@ -119,6 +134,9 @@ class Game {
     this.chase = new ChaseCamera(this.stage.camera, this.run.van.heading);
     this.chase.calm = this.settings.calm;
     this.frozenUntil = 0;
+    this.photoRank = 0; this.photoDue = null; this.flash = null;
+    this.hud.hideNews();
+    document.body.toggleAttribute('data-free', free);
     this.before = { ...this.run.van };
   }
 
@@ -140,7 +158,6 @@ class Game {
     if (now === wanted) return;
     const night = Math.abs(wanted - now) < step ? wanted : now + Math.sign(wanted - now) * step;
     this.stage.setNight(night);
-    this.dust.setNight(night);
     setLamps(night, this.headlight);
   }
 
@@ -187,6 +204,7 @@ class Game {
     this.turnSky(dt);
     if (now >= this.frozenUntil) this.spare += dt;
     let controls = this.state === 'play' ? this.input.read() : IDLE;
+    const playing = this.state === 'play';
     while (this.spare >= STEP) {
       if (this.robot) controls = this.robot.drive(this.run);
       this.before = { x: this.run.van.x, z: this.run.van.z, heading: this.run.van.heading };
@@ -197,11 +215,12 @@ class Game {
     const x = lerp(this.before.x, van.x, t), z = lerp(this.before.z, van.z, t);
     const heading = this.before.heading + wrapAngle(van.heading - this.before.heading) * t;
     this.vanView.update(van, x, z, heading, this.time, dt);
+    this.weather(dt, playing);
     this.stopView.update(this.time);
     this.propsView.update(this.stage.camera);
     this.stalls.update(this.run, this.stage.camera);
     this.peopleView.update(this.run.walkers, this.stopView.customers, this.stage.camera, dt);
-    const birds = this.birds.update(this.run, this.stage.camera, controls.horn && !this.run.talk, this.stage.night, dt);
+    const birds = this.birds.update(this.run, this.stage.camera, controls.horn && !this.run.talk, Math.max(this.stage.night, this.run.director.rain), dt);
     if (this.state === 'play' && birds.up) this.sound.flap(birds.up);
     if (this.state === 'play' && birds.caw) this.sound.caw(Math.hypot(birds.caw.x - this.run.van.x, birds.caw.z - this.run.van.z));
     this.vehicles.update(this.run, this.stage.camera, n => {
@@ -209,14 +228,42 @@ class Game {
       return w.fall === 'no' || w.fall === 'angry' ? { x: w.x + Math.sin(w.heading) * 0.015, y: this.peopleView.headTop(w), z: w.z + Math.cos(w.heading) * 0.015, turn: w.heading } : null;
     });
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
-    if (Math.abs(van.forward) > 7 && Math.random() < dt * 22) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
+    if (Math.abs(van.forward) > 7 && Math.random() < dt * (22 + this.run.director.wet * 50)) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
     this.dust.update(dt, this.stage.camera.quaternion);
     this.chase.update(van, x, z, heading, this.city.solids, this.time, dt, this.state === 'play' && !!this.run.talk);
     this.sound.update(van, this.run.talk ? 0 : controls.drive, controls.horn, this.state === 'play', !this.run.talk && this.run.timeLeft < 10, dt);
     this.hud.update(this.run, dt);
     this.stage.render(x, z, Math.min(1, Math.abs(van.forward) / FEEL.topSpeed), this.time);
+    if (this.photoDue && this.time > this.photoDue.at) { this.photoRank = this.photoDue.rank; this.photoDue = null; this.stage.photo(this.photo); }
     requestAnimationFrame(next => this.frame(next));
   }
+
+  /** Everything that rain and weddings change in the picture and the sound. */
+  private weather(dt: number, playing: boolean) {
+    const { rain, wet, wedding, now } = this.run.director, { van } = this.run, { stage } = this;
+    stage.rain = rain; stage.wet = wet;
+    stage.flash *= Math.exp(-dt * 5);
+    if (rain > 0.8 && now?.heavy && this.time > this.nextThunder) {
+      this.nextThunder = this.time + 9 + Math.random() * 8;
+      if (!this.settings.calm) stage.flash = 1;
+      if (playing) this.sound.thunder();
+    }
+    this.dust.setNight(stage.night, wet);
+    this.rainView.update(rain, stage.night, this.run.walkers, stage.camera, van.vx, van.vz);
+    this.weddingView.update(this.run, stage.camera, this.time, stage.night);
+    this.sound.rain(rain, playing);
+    const far = wedding && wedding.groom.state === 'stand' ? Math.hypot(wedding.groom.x - van.x, wedding.groom.z - van.z) : 99;
+    this.sound.band(playing ? Math.max(0, 1 - far / 62) ** 1.5 : 0, !!wedding && !wedding.moving);
+  }
+
+  /** Asks the AI what the city should do. If nothing good comes back in time, the rules choose by themselves. */
+  private async plan() {
+    const { run } = this, answer = await askPlan(run, this.stage.night > 0.5, this.settings.language);
+    if (!answer || run !== this.run || !run.director.propose(answer)) return;
+    this.flash = answer.line ? { event: answer.event, line: answer.line } : null;
+  }
+
+  private keepPhoto(rank: number, after = 0.35) { if (rank > this.photoRank && rank > (this.photoDue?.rank ?? 0)) this.photoDue = { at: this.time + after, rank }; }
 
   private react(e: GameEvent) {
     const live = this.state === 'play', { van } = this.run;
@@ -229,6 +276,19 @@ class Game {
     if (e.type === 'over' && !live) { this.begin(); this.robot = new Robot(0.6); return; }
     if (e.type === 'hit') { this.crash(e.force); for (let n = 0; n < 5; n++) this.dust.puff(van.x + Math.sin(van.heading) * 1.4, van.z + Math.cos(van.heading) * 1.4, 0.35); }
     if (!live) return;
+    if (e.type === 'plan') void this.plan();
+    if (e.type === 'city') {
+      const { language } = this.settings, lines = FLASHES[language][e.event], line = this.flash?.event === e.event ? this.flash.line : lines[Math.floor(Math.random() * lines.length)];
+      this.flash = null;
+      this.sound.news();
+      this.hud.news(PAPER[language].name, line, ADVICE[language][e.event]);
+    }
+    if (e.type === 'gift') {
+      this.sound.gift(); this.hud.pop('taka'); if (e.seconds) this.hud.pop('time');
+      this.hud.note(`A present from the wedding!\n+৳${e.taka}${e.seconds ? `   +${e.seconds} s` : ''}`, 2.6);
+      this.keepPhoto(6, 0.1);
+    }
+    if (e.type === 'cart') this.keepPhoto(5); else if (e.type === 'tipped') this.keepPhoto(4); else if (e.type === 'knock') this.keepPhoto(3); else if (e.type === 'crateLost') this.keepPhoto(2, 0.2); else if (e.type === 'delivered') this.keepPhoto(1, 0);
     if (e.type === 'talk') {
       const { talker } = this.stopView;
       if (talker) {
@@ -276,6 +336,15 @@ class Game {
     if (this.state === 'play' && !this.settings.calm && force >= 3 && now > this.frozenUntil + 200) this.frozenUntil = now + (force < 7 ? 45 : 100);
   }
 
+  /** The newspaper about this run. The AI has a few seconds; after that our own staff writes it. */
+  private async print() {
+    const { run } = this, { language } = this.settings, facts = factsOf(run, this.stage.night > 0.5), words = PAPER[language];
+    this.hud.paper(words, null, '', this.photoRank ? this.photo : null);
+    const paper = await askPaper(facts, run, language);
+    if (run !== this.run || this.state !== 'over') return;
+    this.hud.paper(words, paper ?? writtenPaper(facts, run.director.history, language), paper ? words.ai : words.written);
+  }
+
   private finish() {
     this.state = 'over';
     this.overAt = this.time;
@@ -285,7 +354,10 @@ class Game {
     const isBest = this.run.taka > best;
     if (isBest) try { localStorage.setItem(BEST, String(this.run.taka)); } catch { /* same */ }
     this.hud.result(this.run, Math.max(best, this.run.taka), isBest);
+    document.getElementById('over-why')!.textContent = this.run.free ? 'End of the drive. You earned' : 'Time\'s up. You earned';
+    this.hud.hideNews();
     this.hud.screen('over');
+    void this.print();
   }
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, makeLimit, prompt, readQuestion, talk } from '../server/talk';
+import { LIMITS, makeLimit } from '../server/gemini';
+import { prompt, readQuestion, talk } from '../server/talk';
 import { ANSWERS, CUSTOMERS, type Tone, withPrice } from '../src/talk/customers';
 import { answer, isOver, quickAsks, startTalk } from '../src/talk/haggle';
 import { goodLine, readAnswer } from '../src/talk/protocol';

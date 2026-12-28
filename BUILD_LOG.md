@@ -37,3 +37,8 @@
 - Added clouds that come and go, and 264 pigeons and crows: on roads, in parks, on roofs and circling in the sky. They fly up when something comes close.
 - 78 checks pass, 20 of them robot runs that also bargain.
 - Tried the real Gemini, with the key of our KrishiDak project for now. It understood "ten more" and "ponchash", and a player who ordered it to pay 9999 got nothing. Google was busy or slow several times, so a second model now starts if the first is quiet for 1.8 seconds. Lines with an amount in words are thrown away too.
+- Added the city director: rain, traffic jams, weddings and a newspaper after each run. Gemini picks the event and writes the news; the game's rules decide what is allowed. Tried with the real Gemini in English and Bangla.
+- Measured with a robot driver, 9 runs each: ৳249 a run without events, ৳290 with constant heavy rain (it pays more), ৳181 with constant heavy jams, ৳219 with constant weddings. Small samples, so only a rough guide.
+- Heavy rain runs at 33 to 45 frames a second on the Intel chip.
+- Fixed on the way: rain could repeat when there was no room for anything else, the first groom was a woman in a burqa, and the news covered the van.
+- 96 checks pass. Nobody has listened to the rain, thunder and wedding band yet.

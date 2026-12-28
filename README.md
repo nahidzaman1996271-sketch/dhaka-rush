@@ -6,7 +6,7 @@ After each delivery the customer offers you the next load, and you bargain over 
 
 The roads have cycle rickshaws with passengers, CNGs, buses and traffic police at the busy crossings. Everyone keeps left. Fuchka and jhalmuri sellers work on the footpaths, and their carts fly if you hit them. Day turns into night while you play. **Free drive** has no timer: go wherever you like and deliver only if you want to.
 
-Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. A city that reacts comes next (see [PLAN.md](PLAN.md)).
+Made for the Starfield Labs Ultimate AI Game Hackathon. This is the first part: driving, cargo, people, traffic, bargaining, one city and a timer. Van upgrades and voices come next (see [PLAN.md](PLAN.md)).
 
 ## Play it on your computer
 
@@ -31,14 +31,17 @@ Then open http://localhost:5190. On Windows you can double-click `Play.cmd` inst
 
 A game controller works in theory: right trigger to go, left trigger to brake, left stick to steer. It has not been tested with a real one yet.
 
+The city has a director. Every half minute or so it brings rain (slippery roads, better pay), a traffic jam on one road, or a wedding procession that gives you a present if you pass slowly. After a run you read about yourself in a newspaper, "The Daily Jam", with a picture from your own drive. In a free drive, press Esc and choose "Finish and read the paper".
+
 ### Turning on the AI customers
 
-The game works without a key: customers then use written lines, and simple rules read what you type. For AI customers, copy `.env.example` to `.env`, put a Gemini key in it and start the game again. The key stays on the server part and never reaches the browser. What you type while bargaining is sent to Google's Gemini.
+The game works without a key: customers then use written lines, and simple rules read what you type. For AI customers, copy `.env.example` to `.env`, put a Gemini key in it and start the game again. The key stays on the server part and never reaches the browser. What you type while bargaining is sent to Google's Gemini. For the city and the newspaper, only counts from your run are sent (money, deliveries, crates and so on).
 
 ## How the code is split
 
 - `src/sim`: the rules. Driving, cargo, city, traffic, food carts, timer, and a robot driver. No graphics, so the tests can play whole runs in a moment.
 - `src/talk`: bargaining. `customers.ts` has every character, line and price, and is the file to edit. `haggle.ts` is the only place where a price changes.
+- `src/sim/director.ts`: rain, jams and weddings, with every number that decides how hard they are. `src/news` has the news lines and the newspaper.
 - `server`: the small part that asks the AI, hides the key and limits use.
 - `src/view`: the picture, drawn with Three.js. `src/view/people` loads the people and bends their bodies on the graphics card.
 - `tools`: prepares the people from the Microsoft Rocketbox files. You only need it to change who is in the game.
@@ -51,6 +54,6 @@ The game works without a key: customers then use written lines, and simple rules
 
 Claude Code (Claude Opus) wrote the code, the city, the van, their textures and the sounds, and chose and prepared the people from an open library, following directions from the team. The team chooses the idea, the design and the feel, and tests the game by playing.
 
-Inside the game, Google Gemini can play the customers when you type to them. It works out what you meant (a price, a joke, an insult) and writes the reply. It can't set a price: the game's own rules decide that, and the customer's secret top price is never sent to the AI. Replies with a price of their own, a link or odd text are thrown away. If the AI is off, slow or over its limit, the written lines take over and the screen says so.
+Inside the game, Google Gemini can play the customers when you type to them. It works out what you meant (a price, a joke, an insult) and writes the reply. It can't set a price: the game's own rules decide that, and the customer's secret top price is never sent to the AI. Replies with a price of their own, a link or odd text are thrown away. The AI is also the city's director and its reporter. It sees how the run is going, picks the next event from a list of what is allowed at that moment, and writes the news line. The game decides where, how long and how strong, and never hides a jam on the road of your next stop. In the newspaper, every number in the headline and story must be one that really happened, or the text is thrown away. If the AI is off, slow or over its limit, simple rules choose the events and the written lines take over and the screen says so.
 
 See [CREDITS.md](CREDITS.md) for the libraries and [BUILD_LOG.md](BUILD_LOG.md) for the history.

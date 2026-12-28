@@ -1,4 +1,4 @@
-import { AdditiveBlending, type Camera, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FrontSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, type Quaternion } from 'three';
+import { AdditiveBlending, type Camera, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FrontSide, Group, InstancedMesh, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, type Quaternion } from 'three';
 import { spillShapes } from './stalls';
 import { painted, propShapes } from './street';
 import { LOOK } from './look';
@@ -50,7 +50,7 @@ export class PropsView {
 
 interface Puff { x: number; y: number; z: number; vx: number; vz: number; age: number; life: number; size: number }
 
-const MANY = 160;
+const MANY = 160, SPRAY = new Color('#c3ccd0');
 
 /** Soft dust from sliding wheels, crashes and dry road. */
 export class Dust {
@@ -59,8 +59,8 @@ export class Dust {
 
   constructor() { this.mesh.frustumCulled = false; this.mesh.count = 0; }
 
-  /** Dims the dust when it gets dark. */
-  setNight(night: number) { this.mesh.material.color.set('#cdb592').multiplyScalar(1 - night * 0.88); }
+  /** Dims the dust when it gets dark. On a wet road it is spray and not dust. */
+  setNight(night: number, wet = 0) { this.mesh.material.color.set('#cdb592').lerp(SPRAY, wet).multiplyScalar(1 - night * 0.88); this.mesh.material.opacity = 0.34 - 0.17 * wet; }
 
   puff(x: number, z: number, size = 0.3) {
     if (this.puffs.length >= MANY) this.puffs.shift();

@@ -7,6 +7,8 @@ export const SUN = new Vector3(-46, 50, 34).normalize();
 
 /** Seconds since the game opened, shared by everything that sways or ripples. */
 export const clock = { value: 0 };
+/** How wet the streets are and how hard it rains, both 0 to 1. Shared by the road, the paving and the walls. */
+export const wetness = { value: 0 }, falling = { value: 0 };
 
 const vec3 = (v: { x: number; y: number; z: number }) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`;
 const rgb = (hex: string) => { const c = new Color(hex); return vec3({ x: c.r, y: c.g, z: c.b }); };
@@ -24,14 +26,16 @@ vec3 airColor(vec3 dir, float night) {
   day = mix(day, vec3(1.05, .38, .13), dusk * (.25 + .6 * pow(s, 1.5)));
   vec3 dark = vec3(.030, .036, .062) + vec3(.030, .036, .048) * pow(s, 3.) + vec3(.026, .015, .006) * smoothstep(.35, 0., abs(dir.y));
   return mix(day, dark, night);
-}`;
+}
+/** Rain takes the warm colours out of the air. */
+vec3 rainAir(vec3 c, float rain) { return mix(c, dot(c, vec3(.3, .55, .15)) * vec3(.60, .67, .72), rain * .9); }`;
 
-/** Haze that glows towards the sun. The fog colour isn't used as a colour: its red part tells every material how dark it is outside. Must run before any material is compiled. */
+/** Haze that glows towards the sun. The fog colour isn't used as a colour: its red part tells every material how dark it is outside, its green part how hard it rains. Must run before any material is compiled. */
 export function installHaze() {
   ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogDir;\n#endif';
   ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = -mvPosition.z;\n vFogDir = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif';
   ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor;\n varying float vFogDepth;\n varying vec3 vFogDir;\n uniform float fogNear;\n uniform float fogFar;\n${AIR}\n#endif`;
-  ShaderChunk.fog_fragment = '#ifdef USE_FOG\n float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, airColor(normalize(vFogDir), fogColor.r), fogFactor * .92);\n#endif';
+  ShaderChunk.fog_fragment = '#ifdef USE_FOG\n float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);\n gl_FragColor.rgb = mix(gl_FragColor.rgb, rainAir(airColor(normalize(vFogDir), fogColor.r), fogColor.g), fogFactor * .92);\n#endif';
 }
 
 /** Tiling noise with four different patterns in its colour channels. Everything dirty or damp in the city reads from it. */
@@ -99,8 +103,16 @@ const GROUND = `
   diffuseColor.rgb *= .62 + wide.r * .5 + close.g * .28;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.27, 1.2), worn * wide.b * .6);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.21, .165, .115), gutter * smoothstep(.25, .75, close.b) * .6);
-  damp = smoothstep(.575, .63, wide.g * .8 + close.r * .2 + gutter * .045);
-  diffuseColor.rgb *= 1. - .55 * damp;`;
+  // Puddles spread out from the low places and the gutters while it rains. Between them the road only turns dark and shiny.
+  damp = smoothstep(.575 - .11 * wet, .63 - .06 * wet, wide.g * .8 + close.r * .2 + gutter * .045);
+  sheen = wet * .62;
+  diffuseColor.rgb *= (1. - .55 * damp) * (1. - .34 * wet);
+  if (falling > .02) {
+    // Rings where drops land. Each cell has its own moment.
+    vec2 cell = floor(p * 2.6), in_ = fract(p * 2.6) - .5; float own = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5), t = fract(rainTime * 1.7 + own);
+    vec2 off = vec2(fract(own * 71.) - .5, fract(own * 37.) - .5) * .5; float far = length(in_ - off), ring = far - t * .32;
+    ripple = normalize(in_ - off + 1e-4) * sin(clamp(ring * 60., -3.14, 3.14)) * (1. - t) * step(own, falling) * damp * smoothstep(.03, .0, fwidth(p.x) - .02);
+  }`;
 
 const WALL = `
   float upright = 1. - abs(vNormalW.y);
@@ -118,7 +130,8 @@ const PAVING = `
   vec2 slab = vWorld.xz / .62, cell = floor(slab), f = abs(fract(slab) - .5), soft = fwidth(slab) + .012;
   float joint = max(smoothstep(.5 - soft.x * 1.5, .5, f.x), smoothstep(.5 - soft.y * 1.5, .5, f.y)) * smoothstep(.9, .2, max(soft.x, soft.y));
   float own = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);
-  diffuseColor.rgb *= mix(1., (.86 + own * .24) * (1. - .5 * joint), path);
+  diffuseColor.rgb *= mix(1., (.86 + own * .24) * (1. - .5 * joint), path) * (1. - .3 * wet * up);
+  sheen = wet * path * .55; damp = max(damp, wet * path * smoothstep(.5, .62, texture2D(grime, vWorld.xz * .11).g) * .85);
   float soil = smoothstep(.47, .6, texture2D(grime, vWorld.xz * .031).b * .7 + texture2D(grime, vWorld.xz * .27).r * .3);
   vec3 turf = diffuseColor.rgb * (.72 + .6 * texture2D(grime, vWorld.xz * .9).g);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(turf, vec3(.27, .2, .125) * (.8 + .5 * texture2D(grime, vWorld.xz * .6).r), soil * .85), lawn);`;
@@ -161,16 +174,16 @@ const SHOPS = `
 /** Adds age to a material: grime, rain streaks and corner shade on walls, wear and damp patches on the road. */
 export function weather(material: MeshStandardMaterial, kind: 'ground' | 'wall' | 'paving' | 'rooms' | 'shops'): MeshStandardMaterial {
   material.onBeforeCompile = shader => {
-    shader.uniforms.grime = { value: noise() };
+    Object.assign(shader.uniforms, { grime: { value: noise() }, wet: wetness, falling, rainTime: clock });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec3 vNormalW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.)).xyz;\nvNormalW = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D grime;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat damp = 0.;\n{${kind === 'ground' ? GROUND : WALL}\n${kind === 'paving' ? PAVING : ''}}\nvec3 rooms = vec3(0.);\n${kind === 'rooms' ? ROOMS.replaceAll('vRoom', 'vWorld') : kind === 'shops' ? SHOPS : ''}`)
+      .replace('#include <common>', '#include <common>\nuniform sampler2D grime;\nuniform float wet, falling, rainTime;\nvarying vec3 vWorld;\nvarying vec3 vNormalW;')
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat damp = 0., sheen = 0.; vec2 ripple = vec2(0.);\n{${kind === 'ground' ? GROUND : WALL}\n${kind === 'paving' ? PAVING : ''}}\nvec3 rooms = vec3(0.);\n${kind === 'rooms' ? ROOMS.replaceAll('vRoom', 'vWorld') : kind === 'shops' ? SHOPS : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rooms;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .06, damp);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, damp * .96));');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, .24, sheen), .06, damp);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, max(damp * .96, sheen * .5)) + (viewMatrix * vec4(ripple.x, 0., ripple.y, 0.)).xyz * .16);');
   };
   material.customProgramCacheKey = () => kind;
   return material;

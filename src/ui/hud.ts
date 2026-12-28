@@ -1,6 +1,8 @@
 import { HALF, type City } from '../sim/city';
 import { distance, wrapAngle } from '../sim/math';
 import type { Run } from '../sim/run';
+import type { Paper } from '../news/protocol';
+import { roadEnds } from '../sim/director';
 import { CRATES, speedKmh } from '../sim/van';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -12,6 +14,7 @@ export class Hud {
   private city = document.createElement('canvas');
   private map = $<HTMLCanvasElement>('map').getContext('2d')!;
   private noteTimer = 0;
+  private newsTimer = 0;
   private shown = new Map<string, string>();
 
   constructor() {
@@ -62,11 +65,12 @@ export class Hud {
     $('arrow').style.transform = `rotate(${-turn}rad)`;
     this.text('away', away < 8 ? 'Stop in the ring' : `${Math.round(away)} m`);
     if (this.noteTimer > 0 && (this.noteTimer -= dt) <= 0) $('note').classList.remove('on');
+    if (this.newsTimer > 0 && !run.talk && (this.newsTimer -= dt) <= 0) $('news').classList.remove('on');
     this.drawMap(run);
   }
 
   /** The van stays in the middle and always points up. The city turns round it. */
-  private drawMap({ van, stop, traffic }: Run) {
+  private drawMap({ van, stop, traffic, director }: Run) {
     const c = this.map, half = MAP / 2, k = MAP / VIEW, { heading } = van;
     c.fillStyle = '#6d655b'; c.fillRect(0, 0, MAP, MAP);
     c.save();
@@ -82,6 +86,18 @@ export class Hud {
       if (Math.abs(dx) + Math.abs(dz) > VIEW) continue;
       const [vx, vy] = at(dx, dz), big = v.kind === 'bus' ? 3.4 : 2;
       c.beginPath(); c.arc(half + vx, half + AHEAD + vy, big, 0, 7); c.fill();
+    }
+    // A road that is full, and a wedding with its flowers.
+    if (director.jam) {
+      const [p, q] = roadEnds(director.jam).map(e => at(e.x - van.x, e.z - van.z));
+      c.lineCap = 'round';
+      for (const [color, wide] of [['#fff7e6', 10], ['#c5352a', 6]] as const) { c.strokeStyle = color; c.lineWidth = wide; c.beginPath(); c.moveTo(half + p[0], half + AHEAD + p[1]); c.lineTo(half + q[0], half + AHEAD + q[1]); c.stroke(); }
+    }
+    if (director.wedding) {
+      const { groom } = director.wedding, [gx, gy] = at(groom.x - van.x, groom.z - van.z);
+      c.fillStyle = '#e8a21c'; c.strokeStyle = '#241f1c'; c.lineWidth = 1.5;
+      for (let n = 0; n < 5; n++) { const a = (n / 5) * 6.283; c.beginPath(); c.arc(half + gx + Math.sin(a) * 4.4, half + AHEAD + gy + Math.cos(a) * 4.4, 3.2, 0, 7); c.fill(); c.stroke(); }
+      c.fillStyle = '#c5352a'; c.beginPath(); c.arc(half + gx, half + AHEAD + gy, 3, 0, 7); c.fill();
     }
     const rim = half - 13;
     let [sx, sy] = at(stop.x - van.x, stop.z - van.z);
@@ -106,6 +122,27 @@ export class Hud {
     $('note').textContent = text;
     $('note').classList.add('on');
     this.noteTimer = seconds;
+  }
+
+  /** A news flash, and under it what it means for the driver. */
+  news(name: string, line: string, advice: string) {
+    $('news-name').textContent = name; $('news-line').textContent = line; $('news-advice').textContent = advice;
+    $('news').classList.add('on');
+    this.newsTimer = 7;
+  }
+  hideNews() { this.newsTimer = 0; $('news').classList.remove('on'); }
+
+  /** The newspaper after a run. Without `paper` the press is still running. */
+  paper(words: { name: string; under: string; advert: string; wait: string }, paper: Paper | null, by = '', photo?: HTMLCanvasElement | null) {
+    $('paper-name').textContent = words.name; $('paper-under').textContent = words.under; $('paper-ads').textContent = `${words.advert}:`;
+    $('paper-headline').textContent = paper?.headline ?? words.wait;
+    $('paper-story').textContent = paper?.story ?? ''; $('paper-advert').textContent = paper?.advert ?? ''; $('paper-by').textContent = by;
+    document.querySelector('.paper')!.classList.toggle('wait', !paper);
+    if (photo !== undefined) {
+      const canvas = $<HTMLCanvasElement>('paper-photo');
+      canvas.hidden = !photo;
+      if (photo) canvas.getContext('2d')!.drawImage(photo, 0, 0, canvas.width, canvas.height);
+    }
   }
 
   /** A quick jump in size for a number that just changed. */

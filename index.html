@@ -15,6 +15,7 @@
   <div class="load"><div id="crates"><i></i><i></i><i></i></div><span id="cargo"></span><span id="load"></span></div>
   <canvas id="map"></canvas>
   <p id="note"></p>
+  <div id="news"><b id="news-name"></b><p id="news-line"></p><small id="news-advice"></small></div>
 </div>
 <section class="talk" hidden aria-label="Bargaining">
   <header><div><b id="talk-name"></b><span id="talk-load"></span></div><div class="patience"><span id="talk-patience"></span><i></i><i></i><i></i><i></i></div><div class="offer"><span id="talk-offers"></span><b id="talk-offer"></b></div></header>
@@ -27,7 +28,7 @@
 <section class="card title">
   <h1 lang="bn">ঢাকা রাশ</h1>
   <p class="en">Dhaka Rush</p>
-  <p>Deliver the crates before time runs out, then bargain for the next load. Every customer is different. Swing the van from side to side and crates fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking.</p>
+  <p>Deliver the crates before time runs out, then bargain for the next load. The city has plans too: rain, traffic jams and weddings. Swing the van from side to side and crates fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking.</p>
   <div class="row"><button id="start">Start deliveries</button><button id="free" class="quiet">Free drive</button></div>
   <p class="small">Free drive has no timer. Go wherever you like, and deliver only if you want to.</p>
   <dl><div><dt>W A S D</dt><dd>or arrows, to drive</dd></div><div><dt>Space</dt><dd>hand brake, to slide</dd></div><div><dt>H</dt><dd>horn, so people jump aside</dd></div><div><dt>N</dt><dd>day or night</dd></div><div><dt>R</dt><dd>start again</dd></div><div><dt>Esc</dt><dd>pause and settings</dd></div></dl>
@@ -39,14 +40,22 @@
   <label><input type="checkbox" id="set-music"> Music</label>
   <label><input type="checkbox" id="set-calm"> Less shaking and blur</label>
   <label>Sky <select id="set-sky"><option value="changing">Day and night in turn</option><option value="day">Always day</option><option value="night">Always night</option></select></label>
-  <label>Customers speak <select id="set-language"><option value="en">English</option><option value="bn">বাংলা</option></select></label>
+  <label>Customers and news <select id="set-language"><option value="en">English</option><option value="bn">বাংলা</option></select></label>
+  <button id="finish" class="quiet">Finish and read the paper</button>
   <div class="row"><button id="restart" class="quiet">Start again</button><button id="menu" class="quiet">Main menu</button></div>
 </section>
 <section class="card over">
-  <p class="en">Time's up. You earned</p>
+  <p class="en" id="over-why">Time's up. You earned</p>
   <h1 id="earned">৳0</h1>
   <p id="summary"></p>
   <button id="again">Drive again</button>
+  <article class="paper" aria-live="polite">
+    <header><b id="paper-name"></b><span id="paper-under"></span></header>
+    <h2 id="paper-headline"></h2>
+    <figure><canvas id="paper-photo" width="560" height="315"></canvas></figure>
+    <p id="paper-story"></p>
+    <footer><p><b id="paper-ads"></b> <span id="paper-advert"></span></p><small id="paper-by"></small></footer>
+  </article>
 </section>
 <script type="module" src="/src/main.ts"></script>
 </body>

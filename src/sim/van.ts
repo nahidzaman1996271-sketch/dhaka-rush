@@ -61,8 +61,8 @@ export const newVan = (at: Vec, heading: number): Van => ({
 
 export const speedKmh = (van: Van) => Math.hypot(van.vx, van.vz) * 3.6;
 
-/** Moves the van one step. Returns true if a crate fell off. */
-export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number): boolean {
+/** Moves the van one step. `hold` is how much grip the road gives: 1 when dry, less in the rain. Returns true if a crate fell off. */
+export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number, hold = 1): boolean {
   van.hit = 0;
   const fast = clamp(Math.abs(van.forward) / FEEL.topSpeed, 0, 1);
   van.steer += (c.steer * lerp(FEEL.steerSlow, FEEL.steerFast, Math.sqrt(fast)) - van.steer) * Math.min(1, dt * FEEL.steerSpeed);
@@ -75,7 +75,7 @@ export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number): boo
   forward = pushForward(forward, c, sliding, dt);
 
   // Tyres can only pull the van straight so hard. Whatever is left over is the slide.
-  const grip = (sliding ? FEEL.slideGrip : FEEL.grip) * dt;
+  const grip = (sliding ? FEEL.slideGrip : FEEL.grip) * hold * dt;
   const pulled = clamp(-side, -grip, grip);
   side += pulled;
   van.vx = fx * forward + fz * side;

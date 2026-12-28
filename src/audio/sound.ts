@@ -15,6 +15,10 @@ export class Sound {
   private whineGain!: GainNode;
   private skid!: GainNode;
   private hornGain!: GainNode;
+  private shower!: GainNode;
+  private patter!: GainNode;
+  private bandStep = 0;
+  private bandNext = 0;
   private noise!: AudioBuffer;
   private on = { sound: true, music: true };
   /** Reads the finished mix. Used by checks, never by the game. */
@@ -48,6 +52,8 @@ export class Sound {
     [this.whine, this.whineGain] = this.tone('triangle', 300, 2400);
     this.skid = this.hiss('bandpass', 1500, 0.9);
     this.hiss('lowpass', 260, 0.5).gain.value = 0.05;
+    this.shower = this.hiss('lowpass', 900, 0.3);
+    this.patter = this.hiss('bandpass', 4200, 0.5);
     this.hornGain = ctx.createGain();
     this.hornGain.gain.value = 0;
     const reed = ctx.createBiquadFilter();
@@ -89,6 +95,40 @@ export class Sound {
     this.music.update(playing ? fast : 0, playing && hurry, dt);
   }
 
+  /** Rain on the road and on the roofs. */
+  rain(hard: number, playing: boolean) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime, on = playing ? hard : 0;
+    this.shower.gain.setTargetAtTime(on * 0.2, now, 0.3);
+    this.patter.gain.setTargetAtTime(on * on * 0.075, now, 0.3);
+  }
+
+  /** Far thunder: a long low rumble that comes in waves. */
+  thunder() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.5 + Math.random(), src = this.ctx.createBufferSource(), low = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
+    src.buffer = this.noise; src.loop = true;
+    low.type = 'lowpass'; low.frequency.setValueAtTime(210, t); low.frequency.exponentialRampToValueAtTime(60, t + 3);
+    gain.gain.setValueAtTime(0.0001, t);
+    for (const [at, v] of [[0.12, 0.75], [0.5, 0.28], [0.8, 0.6], [1.5, 0.2], [2, 0.32], [3.4, 0.001]]) gain.gain.exponentialRampToValueAtTime(v, t + at);
+    src.connect(low).connect(gain).connect(this.out);
+    src.start(t, Math.random()); src.stop(t + 3.5);
+  }
+
+  /** The wedding band: two drum hands and a reed that plays an own little tune. `near` is 0 (silent) to 1. Call it every frame. */
+  band(near: number, dancing: boolean) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime, beat = dancing ? 0.125 : 0.145;
+    if (near <= 0.01) { this.bandNext = 0; return; }
+    if (this.bandNext < now) this.bandNext = now + 0.05;
+    for (; this.bandNext < now + 0.2; this.bandNext += beat, this.bandStep++) {
+      const s = this.bandStep, at = this.bandNext - now, low = 'X..x..X.X.x.X...'[s % 16], high = '..o.oo.o..o.oo.o'[s % 16], tune = '5.6.8.654.5.3...3.4.5.653.2.1...'[s % 32];
+      if (low !== '.') this.note(low === 'X' ? 118 : 100, at, 0.2, (low === 'X' ? 0.5 : 0.3) * near, 'sine', 52);
+      if (high !== '.') { this.note(410 + Math.random() * 20, at, 0.045, 0.15 * near, 'square', 300); this.note(860, at, 0.03, 0.09 * near, 'triangle', 600); }
+      if (tune !== '.') { const f = 293.66 * 2 ** ([0, 0, 2, 4, 5, 7, 9, 11, 12][Number(tune)] / 12); this.note(f * 0.97, at, beat * 1.9, 0.055 * near, 'sawtooth', f); this.note(f * 2.01, at, beat * 1.7, 0.02 * near, 'square'); }
+    }
+  }
+
   private note(frequency: number, at: number, length: number, volume: number, type: OscillatorType = 'triangle', slideTo = frequency) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + at, osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
@@ -116,6 +156,10 @@ export class Sound {
   crateLost() { this.note(420, 0, 0.3, 0.3, 'triangle', 150); this.note(150, 0.22, 0.14, 0.4, 'sine', 60); }
   /** Rises with every perfect delivery in a row. */
   delivered(crates: number, streak: number) { const up = 2 ** ((Math.min(streak, 6) - (streak ? 1 : 0)) / 6); [587, 740, 880, 1175].slice(0, crates + 1).forEach((f, n) => this.note(f * up, n * 0.085, 0.4, 0.26)); }
+  /** Coins and a cheer. */
+  gift() { [784, 988, 1175, 1568].forEach((f, n) => this.note(f, n * 0.06, 0.35, 0.2)); for (let n = 0; n < 5; n++) this.note(300 + Math.random() * 260, 0.15 + n * 0.05, 0.3, 0.05, 'sawtooth', 420 + Math.random() * 200); }
+  /** Two quick bell strokes: the newspaper boy has something to say. */
+  news() { for (const at of [0, 0.16]) this.note(1320, at, 0.3, 0.12, 'sine'); }
   tick() { this.note(880, 0, 0.06, 0.16, 'square'); }
   over() { [392, 330, 262].forEach((f, n) => this.note(f, n * 0.2, 0.5, 0.28)); }
 

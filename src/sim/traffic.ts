@@ -30,6 +30,8 @@ export interface Vehicle extends Loose {
   stuck: number; shock: number;
   /** How far it has pulled out to the right to get past something, and for how much longer it wants to. */
   shift: number; passing: number;
+  /** The city needs it: it stands in a jam, or it carries a groom. `pace` is the groom's own speed. */
+  held: boolean; pace: number | null;
 }
 export interface Traffic { vehicles: Vehicle[]; police: number[]; time: number; taken: { axis: number; many: number }[] }
 export interface TrafficNews { crashed: Vehicle[]; honks: Vehicle[] }
@@ -48,7 +50,7 @@ export function makeTraffic(random: Random, van: Vec): Traffic {
   // Police stand on the crossings in the middle of the city, never two next to each other.
   for (let n = 0; n < CROSSINGS; n++) { const c = n % SIDE, r = Math.floor(n / SIDE); if (c > 0 && r > 0 && c < BLOCKS && r < BLOCKS && (c + r) % 2 === 0) t.police.push(n); }
   for (const kind of Object.keys(KINDS) as VehicleKind[]) for (let n = 0; n < KINDS[kind].many; n++) {
-    const v: Vehicle = { kind, look: random(), x: 0, z: 0, heading: 0, speed: 0, rolled: 0, to: 0, course: 0, next: 0, part: 'road', at: 0, long: 1, path: [van, van, van], stuck: 0, shock: 0, shift: 0, passing: 0, state: 'stand', y: 0, vx: 0, vy: 0, vz: 0, way: 0, tilt: 0, spin: 0, turn: 0, twist: 0, wait: 0 };
+    const v: Vehicle = { kind, look: random(), x: 0, z: 0, heading: 0, speed: 0, rolled: 0, to: 0, course: 0, next: 0, part: 'road', at: 0, long: 1, path: [van, van, van], stuck: 0, shock: 0, shift: 0, passing: 0, held: false, pace: null, state: 'stand', y: 0, vx: 0, vy: 0, vz: 0, way: 0, tilt: 0, spin: 0, turn: 0, twist: 0, wait: 0 };
     if (spawn(v, t, random, van, 26)) t.vehicles.push(v);
   }
   return t;
@@ -113,7 +115,7 @@ export function stepTraffic(t: Traffic, van: Van, people: readonly Vec[], city: 
       roll(v, city, dt);
       v.wait += dt;
       // A wreck is cleared away once nobody is near enough to see it.
-      if (v.wait > 7 && Math.hypot(v.x - van.x, v.z - van.z) > 95 && spawn(v, t, random, van, 95)) v.wait = 0;
+      if (v.wait > 7 && !v.held && Math.hypot(v.x - van.x, v.z - van.z) > 95 && spawn(v, t, random, van, 95)) v.wait = 0;
       continue;
     }
     drive(v, t, van, people, random, dt, news);
@@ -123,6 +125,15 @@ export function stepTraffic(t: Traffic, van: Van, people: readonly Vec[], city: 
 }
 
 function drive(v: Vehicle, t: Traffic, van: Van, people: readonly Vec[], random: Random, dt: number, news: TrafficNews) {
+  if (v.held) {
+    // A groom walks his own pace. In a jam everyone only creeps a little.
+    const go = v.pace ?? 0;
+    v.speed += clamp(go - v.speed, -6 * dt, 1.5 * dt);
+    v.shock = v.stuck = 0;
+    if (v.at < v.long - 1) { v.at += v.speed * dt; v.rolled += v.speed * dt; }
+    follow(v);
+    return;
+  }
   const kind = KINDS[v.kind], left_ = v.long - v.at, stopFor = (gap: number) => Math.sqrt(8 * Math.max(0, gap));
   let want = v.shock > 0 ? 0 : v.part === 'crossing' && v.next !== v.course ? Math.min(kind.speed, 4.2) : kind.speed;
   v.shock -= dt;
@@ -155,6 +166,40 @@ function drive(v: Vehicle, t: Traffic, van: Van, people: readonly Vec[], random:
     takeRoad(v, random);
   }
   follow(v);
+}
+
+/** Puts a vehicle on one road, `part` of the way along it. `back` is the direction from b to a. */
+export function onRoad(t: Traffic, v: Vehicle, road: { a: number; b: number }, back: boolean, part: number, random: Random) {
+  leaveCrossing(v, t);
+  const [start, end] = back ? [road.b, road.a] : [road.a, road.b];
+  v.to = end; v.course = ([0, 1, 2, 3] as const).find(w => neighbour(start, w) === end)!;
+  takeRoad(v, random);
+  Object.assign(v, { at: v.long * part, stuck: 0, shock: 0, shift: 0, passing: 0, speed: 0 });
+  follow(v);
+}
+
+/** Queues of vehicles on one road, bumper to bumper. A heavy jam has them in both directions, with a narrow gap in the middle. */
+export function fillRoad(t: Traffic, road: { a: number; b: number }, heavy: boolean, unseen: (v: Vec) => boolean, random: Random): Vehicle[] {
+  const free = t.vehicles.filter(v => v.state === 'stand' && !v.held && unseen(v)), out: Vehicle[] = [];
+  const take = (kinds: VehicleKind[]) => { const n = free.findIndex(v => kinds.includes(v.kind)); return n < 0 ? null : free.splice(n, 1)[0]; };
+  for (const back of heavy ? [false, true] : [random() < 0.5]) for (const lane of [['bus', 'cng'], ['rickshaw']] as VehicleKind[][]) {
+    let place = 1, first = true;
+    for (let n = 0; n < 7; n++) {
+      // One bus in each queue is enough: there are only five.
+      const v = take(lane[0] === 'bus' && !first ? ['cng'] : lane);
+      if (!v) break;
+      first = false;
+      onRoad(t, v, road, back, 0.5, random);
+      place -= KINDS[v.kind].long / v.long;
+      if (place * v.long < KINDS[v.kind].long + 2) { free.push(v); break; }
+      v.at = place * v.long; v.held = true;
+      follow(v);
+      place -= (KINDS[v.kind].long + between(random, 0.7, 1.8)) / v.long;
+      out.push(v);
+    }
+  }
+  // Whoever was already driving there waits in the queue as well.
+  return out;
 }
 
 const mayEnter = (v: Vehicle, t: Traffic) => { const c = t.taken[v.to], axis = v.course % 2; return (c.many === 0 || c.axis === axis) && (!t.police.includes(v.to) || goes(t, v.to) === axis); };

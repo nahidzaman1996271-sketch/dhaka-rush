@@ -2,10 +2,11 @@ import { CUSTOMERS, type Customer } from '../talk/customers';
 import { answer, isOver, startTalk, type Move, type Outcome, type Talk } from '../talk/haggle';
 import { newCart, stepCarts, type Cart } from './carts';
 import { crossing, HALF, makeCity, roadAt, type City, type Stop } from './city';
+import { CITY, Director, PARTY, type Happening } from './director';
 import { clamp, distance, pick, seeded, type Random } from './math';
 import { newProp, stepProps, type Prop } from './props';
-import { goes, makeTraffic, stepTraffic, type Traffic, type VehicleKind } from './traffic';
-import { knock, makeCrew, makePolice, makeRiders, makeWalkers, stepWalkers, unseat, type Walker } from './walkers';
+import { goes, makeTraffic, stepTraffic, type Traffic, type Vehicle, type VehicleKind } from './traffic';
+import { knock, makeCrew, makeParty, makePolice, makeRiders, makeWalkers, stepWalkers, unseat, type Walker } from './walkers';
 import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
 
 export const STEP = 1 / 60;
@@ -38,6 +39,11 @@ export type GameEvent =
   | { type: 'honk'; kind: VehicleKind; far: number }
   | { type: 'tipped'; force: number }
   | { type: 'angry' }
+  /** The city wants a plan: ask the AI, then call `director.propose`. */
+  | { type: 'plan' }
+  | { type: 'city'; event: Happening; heavy: boolean }
+  | { type: 'cityEnds'; event: Happening }
+  | { type: 'gift'; taka: number; seconds: number }
   | { type: 'over' };
 
 /** One timed delivery run. It knows nothing about graphics, so a robot can play it thousands of times faster. */
@@ -53,6 +59,10 @@ export class Run {
   /** People whose place is the road: riders and police. */
   private readonly roadPeople: Walker[];
   readonly police: Walker[];
+  readonly party: Walker[];
+  readonly director: Director;
+  /** Vehicles that use their horn in this step. */
+  readonly horns: Vehicle[] = [];
   stop: Stop;
   /** Who waits at the next stop, and what the load on the van pays when all of it arrives. */
   waiting: Customer;
@@ -70,6 +80,8 @@ export class Run {
   /** Deliveries in a row with every crate still on board. */
   streak = 0;
   over = false;
+  /** For the newspaper. */
+  readonly tally = { knocked: 0, carts: 0, tipped: 0, lost: 0, gifts: 0, bestDeal: 0 };
   private random: Random;
 
   /** In a free drive the clock never runs out. */
@@ -83,7 +95,8 @@ export class Run {
     this.traffic = makeTraffic(seeded(seed + 77), this.van);
     this.police = makePolice(this.traffic);
     this.roadPeople = [...makeRiders(this.traffic), ...this.police];
-    this.walkers = [...makeWalkers(city, seed), ...this.crew, ...this.roadPeople];
+    this.walkers = [...makeWalkers(city, seed), ...this.crew, ...this.roadPeople, ...(this.party = makeParty(PARTY))];
+    this.director = new Director(this, seeded(seed + 333));
     this.stop = this.nextStop();
     this.waiting = this.nextCustomer();
   }
@@ -94,6 +107,7 @@ export class Run {
     const { talk } = this, outcome = answer(talk, move);
     if (isOver(talk)) {
       this.job = outcome === 'deal' ? { from: talk.customer, price: talk.offer } : { from: null, price: Math.round((this.fair * PLAIN_LOAD) / 5) * 5 };
+      if (outcome === 'deal') this.tally.bestDeal = Math.max(this.tally.bestDeal, talk.offer);
       this.talk = null;
     }
     return outcome;
@@ -101,17 +115,18 @@ export class Run {
 
   step(controls: Controls): GameEvent[] {
     if (this.over) return [];
-    const events: GameEvent[] = [], waits = !!this.talk;
+    const events: GameEvent[] = [], waits = !!this.talk, { director } = this;
     if (waits) controls = PARKED;
-    if (stepVan(this.van, controls, this.city.solids, STEP)) {
+    if (stepVan(this.van, controls, this.city.solids, STEP, 1 - (1 - CITY.wetGrip) * director.wet)) {
       this.dropCrate();
+      this.tally.lost++;
       events.push({ type: 'crateLost', left: this.van.crates });
     }
     const count = stepProps(this.props, this.van, STEP);
     if (count) events.push({ type: 'smash', count });
     if (this.van.kerb > 1) events.push({ type: 'kerb', force: this.van.kerb });
     const force = speedKmh(this.van) / 3.6, thrown = this.hitCarts(force, events) + this.moveTraffic(events);
-    const people = stepWalkers(this.walkers, this.van, controls.horn, this.city, STEP);
+    const people = stepWalkers(this.walkers, this.van, controls.horn, this.city, STEP, 1 + director.rain * 0.4);
     people.knocked += thrown;
     if (people.scared) events.push({ type: 'scare', count: people.scared });
     if (people.angry) events.push({ type: 'angry' });
@@ -119,9 +134,11 @@ export class Run {
       const fine = Math.min(this.taka, people.knocked * FINE);
       this.taka -= fine;
       this.streak = 0;
+      this.tally.knocked += people.knocked;
       events.push({ type: 'knock', count: people.knocked, fine, withCart: thrown > 0 });
     }
     if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
+    this.cityLife(events, !waits);
     if (waits) return events;
     this.elapsed += STEP;
     this.travelled += Math.abs(this.van.forward) * STEP;
@@ -134,6 +151,21 @@ export class Run {
     return events;
   }
 
+  /** Rain, jams and weddings. */
+  private cityLife(events: GameEvent[], driving: boolean) {
+    for (const n of this.director.step(STEP, driving)) {
+      if (n.type === 'wanted') events.push({ type: 'plan' });
+      else if (n.type === 'started') events.push({ type: 'city', event: n.event, heavy: n.heavy });
+      else if (n.type === 'ended') events.push({ type: 'cityEnds', event: n.event });
+      else {
+        this.taka += n.taka; this.tally.gifts++;
+        if (!this.free) this.timeLeft = Math.min(60, this.timeLeft + n.seconds);
+        events.push(n);
+      }
+    }
+    for (const v of this.horns.splice(0)) events.push({ type: 'honk', kind: v.kind, far: distance(v, this.van) });
+  }
+
   /** Everyone else on the road. Returns how many people fell off a rickshaw. */
   private moveTraffic(events: GameEvent[]) {
     const { traffic, van } = this;
@@ -142,10 +174,11 @@ export class Run {
       const heading = goes(traffic, traffic.police[n]) ? Math.PI / 2 : 0;
       if (w.fall === 'no') w.job!.heading = heading;
     }
-    const inTheWay = this.roadPeople.filter(w => w.ride && !w.ride.on), news = stepTraffic(traffic, van, inTheWay, this.city, this.random, STEP);
+    const inTheWay = [...this.roadPeople.filter(w => w.ride && !w.ride.on), ...this.party.filter(w => !w.away)], news = stepTraffic(traffic, van, inTheWay, this.city, this.random, STEP);
     for (const v of news.honks) events.push({ type: 'honk', kind: v.kind, far: distance(v, van) });
     let thrown = 0;
     for (const v of news.crashed) {
+      this.tally.tipped++;
       events.push({ type: 'tipped', force: Math.hypot(v.vx, v.vz) });
       for (const w of this.roadPeople) if (w.ride?.vehicle === v && w.ride.on) { unseat(w, van); thrown++; }
     }
@@ -159,6 +192,7 @@ export class Run {
       const fine = Math.min(this.taka, CART_FINE);
       this.taka -= fine;
       this.streak = 0;
+      this.tally.carts++;
       events.push({ type: 'cart', kind: cart.stall.kind, x: cart.x, z: cart.z, fine, force });
       if (force < 2.5) continue;
       for (const w of this.crew) {
@@ -175,7 +209,7 @@ export class Run {
   private deliver(): GameEvent {
     const { crates } = this.van;
     this.streak = crates === CRATES ? this.streak + 1 : 0;
-    const taka = Math.round((this.job.price * crates) / CRATES) + Math.max(0, Math.min(this.streak, MAX_STREAK) - 1) * PERFECT_BONUS;
+    const taka = Math.round((this.job.price * crates) / CRATES) + Math.max(0, Math.min(this.streak, MAX_STREAK) - 1) * PERFECT_BONUS + (crates && this.director.rain > 0.3 ? CITY.rainTip : 0);
     this.taka += taka;
     this.delivered++;
     this.van.crates = CRATES;

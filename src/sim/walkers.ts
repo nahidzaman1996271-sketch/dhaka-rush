@@ -21,6 +21,8 @@ export interface Walker extends Vec {
   tilt: number; spin: number;
   /** Only for people who work or eat in one place: food sellers, buyers and traffic police. */
   job?: { does: 'serve' | 'eat' | 'signal'; cart?: Cart; x: number; z: number; heading: number };
+  /** Only for wedding guests: their place round the groom's rickshaw, and whether they are not in the city now. */
+  march?: { does: 'drum' | 'dance' | 'follow'; groom: Vehicle | null; side: number; ahead: number }; away?: boolean;
   /** Only for people on a vehicle: which seat they have. `x, z` is where they stand after a fall. */
   ride?: { does: 'pedal' | 'sit'; vehicle: Vehicle; side: number; up: number; ahead: number; on: boolean; x: number; z: number };
 }
@@ -51,16 +53,23 @@ export function makeCrew(carts: readonly Cart[]): Walker[] {
   });
 }
 
+/** Who sits on every fifth rickshaw, by body. The fourth list is one man alone: he can be a groom. */
+const GUESTS = [[5], [1, 6], [4, 7], [0], [6, 5]];
+export const GROOM = 3;
+
 /** Pullers, drivers and passengers. */
 export function makeRiders(traffic: Traffic): Walker[] {
   return traffic.vehicles.flatMap((vehicle, n) => {
     const seat = (does: 'pedal' | 'sit', person: number, side: number, up: number, ahead: number): Walker => ({ ...STILL, look: (person + 0.5) / 104 + ((n * 5 + person) % 13) / 13, ride: { does, vehicle, side, up, ahead, on: true, x: 0, z: 0 } });
     if (vehicle.kind === 'bus') return [seat('sit', 3, -0.62, 0.75, 3.05)];
     if (vehicle.kind === 'cng') return [seat('sit', [2, 0, 3][n % 3], 0, 0.32, 0.22), seat('sit', [5, 1, 6, 4][n % 4], n % 2 ? 0.28 : -0.28, 0.32, -0.62)];
-    const guests = [[5], [1, 6], [4, 7], [0], [6, 5]][n % 5];
+    const guests = GUESTS[n % 5];
     return [seat('pedal', n % 2 ? 2 : 3, 0, 0.08, 0.2), ...guests.map((p, k) => seat('sit', p, guests.length > 1 ? (k ? -0.24 : 0.24) : 0, 0.5, -0.62))];
   });
 }
+
+/** Wedding guests. They wait outside the city until there is a wedding. */
+export const makeParty = (places: readonly { does: 'drum' | 'dance' | 'follow'; side: number; ahead: number }[]): Walker[] => places.map((p, n) => ({ ...STILL, x: 900, z: 900, look: ([2, 3, 1, 5, 7, 1, 4, 0, 5, 6, 1, 3, 7][n % 13] + 0.5) / 104 + ((n * 4 + 2) % 13) / 13, away: true, march: { ...p, groom: null } }));
 
 /** One officer in the middle of every busy crossing. */
 export const makePolice = (traffic: Traffic): Walker[] => traffic.police.map((n, k) => { const { x, z } = crossing(n); return { ...STILL, x, z, look: (4 + 0.5) / 104 + (k % 13) / 13, job: { does: 'signal', x, z, heading: 0 } }; });
@@ -68,6 +77,11 @@ export const makePolice = (traffic: Traffic): Walker[] => traffic.police.map((n,
 /** Turns "how far round the block" into a place and a direction. */
 function place(w: Walker, city: City) {
   if (w.ride) { w.x = w.ride.x + w.ox; w.z = w.ride.z + w.oz; return w.heading; }
+  if (w.march?.groom) {
+    const { groom, side, ahead } = w.march, sin = Math.sin(groom.heading), cos = Math.cos(groom.heading);
+    w.x = groom.x + sin * ahead + cos * side + w.ox; w.z = groom.z + cos * ahead - sin * side + w.oz;
+    return groom.heading;
+  }
   if (w.job) { w.x = w.job.x + w.ox; w.z = w.job.z + w.oz; return w.job.heading; }
   const b = city.blocks[w.block], side = b.maxX - b.minX - INSET * 2;
   const lap = ((w.along % (side * 4)) + side * 4) % (side * 4), edge = Math.floor(lap / side), at = lap - edge * side;
@@ -80,10 +94,11 @@ function place(w: Walker, city: City) {
 export interface Reaction { scared: number; knocked: number; angry: number }
 
 /** People walk their block and jump aside when they see the van. One in three isn't looking, unless you use the horn. */
-export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: City, dt: number): Reaction {
+export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: City, dt: number, hurry = 1): Reaction {
   const fx = Math.sin(van.heading), fz = Math.cos(van.heading), speed = Math.hypot(van.vx, van.vz);
   const out: Reaction = { scared: 0, knocked: 0, angry: 0 };
   for (const w of walkers) {
+    if (w.away) continue;
     if (w.ride && sitting(w)) continue;
     if (w.fall !== 'no') { if (recover(w, van, city, dt)) out.angry++; continue; }
     const dx = w.x - van.x, dz = w.z - van.z, far = dx * dx + dz * dz;
@@ -109,7 +124,7 @@ export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: Ci
     const go = gap > 0 ? Math.min(1, (quick * dt) / gap) : 0;
     w.ox += gx * go; w.oz += gz * go;
     w.hop = Math.max(0, w.hop - dt * 2.6);
-    if (!danger) w.along += w.pace * dt;
+    if (!danger) w.along += w.pace * hurry * dt;
     const facing = place(w, city);
     w.heading = danger || (stay && far < 400) ? Math.atan2(van.x - w.x, van.z - w.z) : stay ? w.heading : go > 0 && go < 1 && w.job ? Math.atan2(gx, gz) : facing;
   }
