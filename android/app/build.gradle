@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+def key = System.getenv('KEYSTORE_PATH')
+def version = System.getenv('APP_VERSION') ?: '0.1.0'
+def (big, middle, small) = version.tokenize('.')*.toInteger()
+
+android {
+    namespace 'bd.dhakarush.game'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'bd.dhakarush.game'
+        minSdk 28
+        targetSdk 36
+        versionName version
+        versionCode big * 10000 + middle * 100 + small
+    }
+    signingConfigs {
+        if (key) own {
+            storeFile file(key)
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'dhaka-rush'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    // Without the team's own key the app is signed with a throw-away one. That is fine for trying it out.
+    buildTypes { release { signingConfig key ? signingConfigs.own : signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // The finished website is the game. It is packed into the app, so no internet is needed to play.
+    sourceSets.main.assets.srcDirs = ['../../dist']
+    androidResources { noCompress 'mp3', 'webp', 'bin' }
+}

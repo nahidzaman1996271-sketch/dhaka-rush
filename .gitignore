@@ -9,3 +9,11 @@ CLAUDE.md
 
 # Raw recordings stay on this computer; only the cut lines go in the game
 voices/raw/
+
+# Android build results and the private signing key
+android/.gradle/
+android/build/
+android/app/build/
+.signing/
+*.jks
+*.apk

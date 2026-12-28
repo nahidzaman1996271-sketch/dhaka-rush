@@ -1,0 +1,51 @@
+name: Android app
+
+# Every start builds an APK to try. A version tag such as v1.0.0 also puts it on the Releases page.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - name: Test and build the game
+        run: |
+          npm ci
+          npx vitest run
+          npm run build
+      - name: Get the signing key ready
+        env: { KEY: '${{ secrets.ANDROID_KEYSTORE }}' }
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"; fi
+      - name: Build the APK
+        env: { KEYSTORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' }
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          mv android/app/build/outputs/apk/release/app-release.apk Dhaka-Rush.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs Dhaka-Rush.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump badging Dhaka-Rush.apk | head -12
+      - uses: actions/upload-artifact@v4
+        with: { name: Dhaka-Rush, path: Dhaka-Rush.apk }
+      - name: Put it on the Releases page
+        if: github.ref_type == 'tag'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if [ -z "$KEYSTORE_PATH" ]; then echo 'A release needs the team key.'; exit 1; fi
+          gh release create "$GITHUB_REF_NAME" Dhaka-Rush.apk --title "Dhaka Rush $GITHUB_REF_NAME" --generate-notes

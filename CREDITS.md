@@ -15,6 +15,7 @@
 | The street man's voice | Recorded by the team on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The voices of the fuchka and jhalmuri sellers, shopkeeper, an older rickshaw puller and passenger, the man in the jam and the wedding guest | SM Kaif, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
 | The apa's voice | Mahmuda Khanum, recorded on a phone, from lines written for this game (`voices/script.txt`) | MIT, as this project |
+| App icon | A picture of the van taken in the game itself | MIT, as this project |
 | Letters | Fonts already on the player's computer | not included here |
 | Customers' written lines and characters | Written with Claude Code | MIT, as this project |
 | AI customers (only with a key) | Google Gemini API | Google's terms |
