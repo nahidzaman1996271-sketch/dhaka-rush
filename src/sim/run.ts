@@ -1,0 +1,89 @@
+import { crossing, HALF, makeCity, roadAt, type City, type Stop } from './city';
+import { clamp, distance, pick, seeded, type Random } from './math';
+import { newProp, stepProps, type Prop } from './props';
+import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
+
+export const STEP = 1 / 60;
+export const STOP_RADIUS = 3.6;
+const STOP_SPEED = 9;
+const START_TIME = 50;
+const TAKA_PER_CRATE = 20;
+
+/** Things the picture and the sound should react to. The rules never wait for them. */
+export type GameEvent =
+  | { type: 'hit'; force: number }
+  | { type: 'smash'; count: number }
+  | { type: 'crateLost'; left: number }
+  | { type: 'delivered'; crates: number; taka: number; seconds: number }
+  | { type: 'over' };
+
+/** One timed delivery run. It knows nothing about graphics, so a robot can play it thousands of times faster. */
+export class Run {
+  readonly city: City;
+  readonly van: Van;
+  readonly props: Prop[];
+  stop: Stop;
+  timeLeft = START_TIME;
+  elapsed = 0;
+  taka = 0;
+  delivered = 0;
+  over = false;
+  private random: Random;
+
+  constructor(readonly seed: number, city = makeCity(seed)) {
+    this.city = city;
+    this.random = seeded(seed + 1);
+    this.props = city.props.map(newProp);
+    this.van = newVan({ x: roadAt(2) - 3, z: crossing(14).z + 12 }, 0);
+    this.stop = this.nextStop();
+  }
+
+  step(controls: Controls): GameEvent[] {
+    if (this.over) return [];
+    const events: GameEvent[] = [];
+    if (stepVan(this.van, controls, this.city.solids, STEP)) {
+      this.dropCrate();
+      events.push({ type: 'crateLost', left: this.van.crates });
+    }
+    if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
+    const count = stepProps(this.props, this.van, STEP);
+    if (count) events.push({ type: 'smash', count });
+    this.elapsed += STEP;
+    this.timeLeft = Math.max(0, this.timeLeft - STEP);
+    if (distance(this.van, this.stop) < STOP_RADIUS && speedKmh(this.van) < STOP_SPEED) events.push(this.deliver());
+    else if (this.timeLeft === 0) {
+      this.over = true;
+      events.push({ type: 'over' });
+    }
+    return events;
+  }
+
+  private deliver(): GameEvent {
+    const crates = this.van.crates, taka = crates * TAKA_PER_CRATE;
+    this.taka += taka;
+    this.delivered++;
+    this.van.crates = CRATES;
+    this.stop = this.nextStop();
+    const seconds = this.timeFor(this.stop);
+    this.timeLeft = Math.min(60, this.timeLeft + seconds);
+    return { type: 'delivered', crates, taka, seconds };
+  }
+
+  /** Time for a trip shrinks a little with every delivery, so every run ends. */
+  private timeFor(stop: Stop) {
+    const blocks = Math.abs(stop.x - this.van.x) + Math.abs(stop.z - this.van.z);
+    return Math.round((4 + blocks / 8.5) * Math.max(0.55, 0.97 ** this.delivered));
+  }
+
+  private nextStop(): Stop {
+    const far = this.city.stops.filter(s => { const d = distance(s, this.van); return d > 70 && d < 190; });
+    return pick(this.random, far.length ? far : this.city.stops);
+  }
+
+  private dropCrate() {
+    const { van } = this, side = van.sway < 0 ? -1 : 1;
+    const x = van.x - Math.sin(van.heading) * 1.2 + Math.cos(van.heading) * side * 1.3;
+    const z = van.z - Math.cos(van.heading) * 1.2 - Math.sin(van.heading) * side * 1.3;
+    this.props.push({ ...newProp({ kind: 'crate', x: clamp(x, -HALF, HALF), z: clamp(z, -HALF, HALF) }), y: 1.2, vx: van.vx * 0.7, vz: van.vz * 0.7, vy: 2, spin: side * 5, awake: true });
+  }
+}
