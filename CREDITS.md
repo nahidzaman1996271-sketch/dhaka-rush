@@ -9,7 +9,8 @@
 | Sounds | Made in code with the Web Audio API | MIT, as this project |
 | Letters | Fonts already on the player's computer | not included here |
 | Coding help | Claude Code (Claude Opus) | |
+| Game-making guides read by Claude Code | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) by Abhishek Barali. Not part of the game | Apache 2.0 |
 
 The shop names are invented. The city is not a real map.
 
-A short video about making a flat 3D game look more real gave us a list of techniques to try (bumpy surfaces, sky light, haze, film colours). No picture, model or code was taken from it.
+A short video about making a flat 3D game look more real gave us a list of techniques to try (bumpy surfaces, sky light, haze, film colours). A second one, about turning a flat game into a film-like one, did the same for people (real proportions, jointed limbs, layered cloth). No picture, model or code was taken from either.
