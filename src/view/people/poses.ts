@@ -85,6 +85,22 @@ export function madeMoves(model: Omit<Model, 'strips' | 'table'>): Record<MadeMo
     const t = f / 32, up = Math.max(0, Math.sin(t * Math.PI * 2)) ** 0.7, chew = Math.sin(t * Math.PI * 14) * (t > 0.4 ? 1.6 : 0);
     return rest(joints, bend(joints, stand, { Spine2: [5 + up * 3], Neck: [10 - up * 4], Head: [18 - up * 14 + chew], L_UpperArm: [-20, 7], L_Forearm: [-84, -20], L_Hand: [-88, -20], R_UpperArm: [-24 - up * 28, -8 - up * 6], R_Forearm: [-78 - up * 66, 18 + up * 6], R_Hand: [-82 - up * 70, 20] }), 0);
   });
+  // Passengers: upright, knees bent, hands in the lap, looking round a little.
+  const sit = Array.from({ length: 25 }, (_, f) => {
+    const s = Math.sin((f / 24) * Math.PI * 2), c = Math.cos((f / 24) * Math.PI * 4);
+    return rest(joints, bend(joints, stand, { Pelvis: [-8], Spine: [-4], Spine2: [2 + c], Neck: [4], Head: [2, 0, s * 26], L_Thigh: [-84, 6], R_Thigh: [-84, -6], L_Calf: [-4, 2], R_Calf: [2, -2], L_Foot: [0, 0, 6], R_Foot: [0, 0, -6], L_UpperArm: [-22, 8], L_Forearm: [-66, -18], L_Hand: [-72, -18], R_UpperArm: [-20, -8], R_Forearm: [-62, 18], R_Hand: [-70, 18] }));
+  });
+  /** Turns a foot's place, seen from the hip, into the angles of thigh and shin. */
+  const leg = (ahead: number, down: number): [number, number] => { const far = Math.min(0.83, Math.hypot(ahead, down)), to = Math.atan2(ahead, down), open = Math.acos(far / 0.84); return [-(to + open) / RAD, -(to - open) / RAD]; };
+  const pedal = Array.from({ length: 25 }, (_, f) => {
+    const a = (f / 24) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), [lt, lc] = leg(0.24 + c * 0.13, 0.62 - s * 0.13), [rt, rc] = leg(0.24 - c * 0.13, 0.62 + s * 0.13);
+    return bend(joints, stand, { Pelvis: [8, s * 3], Spine: [16], Spine1: [22, -s * 2], Spine2: [27, -s * 3], Neck: [16], Head: [6], L_Thigh: [lt, 5], L_Calf: [lc, 2], L_Foot: [10 - s * 12], R_Thigh: [rt, -5], R_Calf: [rc, -2], R_Foot: [10 + s * 12], L_UpperArm: [-34, 11], L_Forearm: [-56, 2], L_Hand: [-62], R_UpperArm: [-34, -11], R_Forearm: [-56, -2], R_Hand: [-62] });
+  });
+  // Traffic police: one arm holds back the side road, the other waves drivers on.
+  const signal = Array.from({ length: 33 }, (_, f) => {
+    const t = f / 32, wave = Math.sin(t * Math.PI * 8), near = 0.5 - 0.5 * Math.cos(t * Math.PI * 2);
+    return rest(joints, bend(joints, stand, { Spine2: [2, 0, wave * 2], Head: [0, 0, 18 * Math.sin(t * Math.PI * 2)], L_UpperArm: [-8, 84], L_Forearm: [-14, 84], L_Hand: [-70, 78], R_UpperArm: [-62 - near * 14, -18], R_Forearm: [-112 - wave * 28, -6], R_Hand: [-126 - wave * 38, 0] }), 0);
+  });
   return {
     fly: { poses: Array.from({ length: 17 }, (_, f) => bend(joints, stand, flail(f / 16))), seconds: 0.62, travel: 0 },
     lie: { poses: [flat, flat], seconds: 1, travel: 0 },
@@ -92,5 +108,8 @@ export function madeMoves(model: Omit<Model, 'strips' | 'table'>): Record<MadeMo
     dodge: { poses: duck, seconds: 0.4, travel: 0 },
     serve: { poses: serve, seconds: 4.2, travel: 0 },
     eat: { poses: eat, seconds: 3.4, travel: 0 },
+    sit: { poses: sit, seconds: 7, travel: 0 },
+    pedal: { poses: pedal, seconds: 1.1, travel: 0 },
+    signal: { poses: signal, seconds: 4, travel: 0 },
   };
 }

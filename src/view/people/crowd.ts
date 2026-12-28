@@ -1,4 +1,5 @@
-import { type BufferGeometry, BufferGeometry as Geometry, type Camera, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Object3D } from 'three';
+import { type BufferGeometry, BufferGeometry as Geometry, type Camera, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Object3D, type Vector3 } from 'three';
+import { groundAt } from '../../sim/city';
 import type { Walker } from '../../sim/walkers';
 import { clothes, shade } from './cloth';
 import { cast, type Clip, type Model } from './model';
@@ -8,8 +9,10 @@ export interface Actor { look: number; clip: Clip; x: number; z: number; heading
 
 /** Colours that are common on a Dhaka street. They dye white and grey cloth. */
 const TOPS = ['#f1ece0', '#a9c7d6', '#d98f7c', '#9cc0ae', '#e3c98d', '#b9a3c4', '#d8d2c6', '#8fa9c0'], LUNGIS = ['#7fa0cf', '#b98573', '#86b08e', '#b29cc4', '#cfc6b6'], KAMEEZ = ['#b0566a', '#4f8f8a', '#c79a4e', '#6c78b0', '#8f5f8f', '#7f9a5e'];
+/** Traffic police. */
+const SHIRT = new Color('#b9cbe6'), TROUSERS = new Color('#2a3350');
 /** Past this the haze hides them. */
-const SEEN = 85, DETAIL = 11, TINY = 30, KERB = 0.13, BLEND = 0.2;
+const SEEN = 85, DETAIL = 11, TINY = 30, BLEND = 0.2;
 
 export const wears = (look: number, model: Model) => {
   const pick = (list: string[], salt: number) => list[Math.floor(((look * salt) % 1) * list.length)];
@@ -58,9 +61,10 @@ export class Crowd {
   private people: Person[];
   private actors = new WeakMap<Actor, Person>();
   private body = new Object3D();
+  private heads = new WeakMap<Walker, number>();
 
   constructor(walkers: readonly Walker[]) {
-    this.people = walkers.map(w => this.person(w.look));
+    this.people = walkers.map(w => { const p = this.person(w.look); if (w.job?.does === 'signal') { p.top = SHIRT; p.low = TROUSERS; } return p; });
     for (const model of cast) {
       const most = this.people.filter(p => p.model === model).length + 3, kind = { near: new Copies(model, model.near, most, false, true), far: new Copies(model, model.far, most, true, true), tiny: new Copies(model, model.tiny, most, true, false) };
       this.kinds.set(model, kind);
@@ -93,10 +97,17 @@ export class Crowd {
       const dx = w.x - eye.x, dz = w.z - eye.z, far = Math.hypot(dx, dz);
       if (far > SEEN || dx * fx + dz * fz < -14) return;
       const p = this.people[i], { strips } = p.model, size = 0.94 + ((w.look * 7) % 1) * 0.1;
-      body.position.set(w.x, KERB + Math.sin(w.hop * Math.PI) * 0.22, w.z);
+      const KERB = groundAt(w.x, w.z);
+      body.position.set(w.x, KERB + Math.sin(w.hop * Math.PI) * 0.22 + (w.job?.does === 'signal' && w.fall === 'no' && w.ox === 0 ? 0.11 : 0), w.z);
       body.rotation.set(0, w.heading, 0);
       body.scale.setScalar(size);
-      if (w.fall === 'rise') this.play(p, 'rise', dt, w.clock / strips.rise.seconds);
+      if (w.ride?.on) {
+        const { vehicle, does, up } = w.ride;
+        body.position.y = up;
+        body.scale.setScalar(does === 'sit' && vehicle.kind === 'cng' ? 0.86 : 0.94);
+        // One turn of the pedals moves a rickshaw about four metres.
+        this.play(p, does, dt, does === 'pedal' ? vehicle.rolled / 4 : undefined);
+      } else if (w.fall === 'rise') this.play(p, 'rise', dt, w.clock / strips.rise.seconds);
       else if (w.fall !== 'no' && w.fall !== 'angry') {
         this.play(p, w.fall, dt);
         // Tip over round the middle of the body and not round the feet.
@@ -105,7 +116,8 @@ export class Crowd {
         body.position.set(w.x - Math.sin(w.heading) * Math.sin(w.tilt) * half, KERB + w.y + middle - Math.cos(w.tilt) * half, w.z - Math.cos(w.heading) * Math.sin(w.tilt) * half);
       } else if (w.fall === 'angry') this.play(p, 'angry', dt);
       else if (w.scared) this.play(p, 'dodge', dt);
-      else if (w.job) this.play(p, w.job.cart.state !== 'stand' ? (w.job.does === 'serve' && far < 25 ? 'angry' : 'idle') : Math.hypot(w.ox, w.oz) > 0.05 ? 'walk' : w.job.does, dt);
+      else if (w.ride) this.play(p, 'idle', dt);
+      else if (w.job) this.play(p, w.job.cart && w.job.cart.state !== 'stand' ? (w.job.does === 'serve' && far < 25 ? 'angry' : 'idle') : Math.hypot(w.ox, w.oz) > 0.05 ? 'walk' : w.job.does, dt);
       else {
         // The feet move exactly as far as the ground does, so they don't slide.
         const clip = Math.abs(w.pace) > 1.12 ? 'walk' : 'stroll';
@@ -119,10 +131,18 @@ export class Crowd {
       let p = this.actors.get(a);
       if (!p) this.actors.set(a, (p = this.person(a.look)));
       this.play(p, a.clip, dt);
-      body.position.set(a.x, KERB, a.z); body.rotation.set(0, a.heading, 0); body.scale.setScalar(1);
+      body.position.set(a.x, groundAt(a.x, a.z), a.z); body.rotation.set(0, a.heading, 0); body.scale.setScalar(1);
       draw(p, far);
     }
     for (const kind of this.kinds.values()) for (const c of Object.values(kind)) c.flush();
+  }
+
+  /** Where a cap sits on someone who stands still. */
+  headTop(w: Walker) {
+    const { joints, move } = modelFor(w.look), size = 0.94 + ((w.look * 7) % 1) * 0.1, places: Vector3[] = [];
+    let high = this.heads.get(w);
+    if (!high) { joints.place(move('idle', 0), [], places); this.heads.set(w, (high = places[joints.index.Head].y + 0.12)); }
+    return groundAt(w.x, w.z) + (w.ox === 0 ? 0.11 : 0) + high * size;
   }
 
   /** The shapes and pictures are shared between runs; only the lists of who stands where are thrown away. */

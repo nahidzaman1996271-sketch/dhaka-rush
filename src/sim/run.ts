@@ -2,7 +2,8 @@ import { newCart, stepCarts, type Cart } from './carts';
 import { crossing, HALF, makeCity, roadAt, type City, type Stop } from './city';
 import { clamp, distance, pick, seeded, type Random } from './math';
 import { newProp, stepProps, type Prop } from './props';
-import { knock, makeCrew, makeWalkers, stepWalkers, type Walker } from './walkers';
+import { goes, makeTraffic, stepTraffic, type Traffic, type VehicleKind } from './traffic';
+import { knock, makeCrew, makePolice, makeRiders, makeWalkers, stepWalkers, unseat, type Walker } from './walkers';
 import { CRATES, newVan, speedKmh, stepVan, type Controls, type Van } from './van';
 
 export const STEP = 1 / 60;
@@ -26,6 +27,9 @@ export type GameEvent =
   | { type: 'scare'; count: number }
   | { type: 'knock'; count: number; fine: number; withCart: boolean }
   | { type: 'cart'; kind: 'fuchka' | 'jhalmuri'; x: number; z: number; fine: number; force: number }
+  | { type: 'kerb'; force: number }
+  | { type: 'honk'; kind: VehicleKind; far: number }
+  | { type: 'tipped'; force: number }
   | { type: 'angry' }
   | { type: 'over' };
 
@@ -38,7 +42,13 @@ export class Run {
   readonly carts: Cart[];
   /** The people at the carts. They are in `walkers` too. */
   readonly crew: Walker[];
+  readonly traffic: Traffic;
+  /** People whose place is the road: riders and police. */
+  private readonly roadPeople: Walker[];
+  readonly police: Walker[];
   stop: Stop;
+  /** Metres driven. */
+  travelled = 0;
   timeLeft = START_TIME;
   elapsed = 0;
   taka = 0;
@@ -48,14 +58,18 @@ export class Run {
   over = false;
   private random: Random;
 
-  constructor(readonly seed: number, city = makeCity(seed)) {
+  /** In a free drive the clock never runs out. */
+  constructor(readonly seed: number, city = makeCity(seed), readonly free = false) {
     this.city = city;
     this.random = seeded(seed + 1);
     this.props = city.props.map(newProp);
     this.carts = city.stalls.map(newCart);
     this.crew = makeCrew(this.carts);
-    this.walkers = [...makeWalkers(city, seed), ...this.crew];
-    this.van = newVan({ x: roadAt(2) - 3, z: crossing(14).z + 12 }, 0);
+    this.van = newVan({ x: roadAt(2) + 3, z: crossing(14).z + 12 }, 0);
+    this.traffic = makeTraffic(seeded(seed + 77), this.van);
+    this.police = makePolice(this.traffic);
+    this.roadPeople = [...makeRiders(this.traffic), ...this.police];
+    this.walkers = [...makeWalkers(city, seed), ...this.crew, ...this.roadPeople];
     this.stop = this.nextStop();
   }
 
@@ -66,10 +80,10 @@ export class Run {
       this.dropCrate();
       events.push({ type: 'crateLost', left: this.van.crates });
     }
-    if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
     const count = stepProps(this.props, this.van, STEP);
     if (count) events.push({ type: 'smash', count });
-    const force = speedKmh(this.van) / 3.6, thrown = this.hitCarts(force, events);
+    if (this.van.kerb > 1) events.push({ type: 'kerb', force: this.van.kerb });
+    const force = speedKmh(this.van) / 3.6, thrown = this.hitCarts(force, events) + this.moveTraffic(events);
     const people = stepWalkers(this.walkers, this.van, controls.horn, this.city, STEP);
     people.knocked += thrown;
     if (people.scared) events.push({ type: 'scare', count: people.scared });
@@ -80,14 +94,34 @@ export class Run {
       this.streak = 0;
       events.push({ type: 'knock', count: people.knocked, fine, withCart: thrown > 0 });
     }
+    if (this.van.hit > 1.5) events.push({ type: 'hit', force: this.van.hit });
     this.elapsed += STEP;
-    this.timeLeft = Math.max(0, this.timeLeft - STEP);
+    this.travelled += Math.abs(this.van.forward) * STEP;
+    if (!this.free) this.timeLeft = Math.max(0, this.timeLeft - STEP);
     if (distance(this.van, this.stop) < STOP_RADIUS && speedKmh(this.van) < STOP_SPEED) events.push(this.deliver());
     else if (this.timeLeft === 0) {
       this.over = true;
       events.push({ type: 'over' });
     }
     return events;
+  }
+
+  /** Everyone else on the road. Returns how many people fell off a rickshaw. */
+  private moveTraffic(events: GameEvent[]) {
+    const { traffic, van } = this;
+    for (const [n, w] of this.police.entries()) {
+      // The officer faces the drivers who may go.
+      const heading = goes(traffic, traffic.police[n]) ? Math.PI / 2 : 0;
+      if (w.fall === 'no') w.job!.heading = heading;
+    }
+    const inTheWay = this.roadPeople.filter(w => w.ride && !w.ride.on), news = stepTraffic(traffic, van, inTheWay, this.city, this.random, STEP);
+    for (const v of news.honks) events.push({ type: 'honk', kind: v.kind, far: distance(v, van) });
+    let thrown = 0;
+    for (const v of news.crashed) {
+      events.push({ type: 'tipped', force: Math.hypot(v.vx, v.vz) });
+      for (const w of this.roadPeople) if (w.ride?.vehicle === v && w.ride.on) { unseat(w, van); thrown++; }
+    }
+    return thrown;
   }
 
   /** Carts fly, and take whoever stood behind them along. Returns how many people that was. */
@@ -118,7 +152,7 @@ export class Run {
     this.delivered++;
     this.van.crates = CRATES;
     this.stop = this.nextStop();
-    const seconds = this.timeFor(this.stop);
+    const seconds = this.free ? 0 : this.timeFor(this.stop);
     this.timeLeft = Math.min(60, this.timeLeft + seconds);
     return { type: 'delivered', crates, taka, seconds, streak: this.streak };
   }

@@ -8,6 +8,7 @@ function ram(kind: 'fuchka' | 'jhalmuri', speed: number, seconds = 5) {
   const heading = cart.stall.heading + Math.PI / 2, ux = Math.sin(heading), uz = Math.cos(heading), start = { x: cart.x, z: cart.z };
   run.walkers.splice(0, Infinity, ...crew);
   run.props.length = 0;
+  run.traffic.vehicles.length = 0;
   const from = speed < 3 ? 3.4 : 5;
   Object.assign(van, { x: cart.x - ux * from, z: cart.z - uz * from, heading, vx: ux * speed, vz: uz * speed, forward: speed });
   run.taka = 100; run.streak = 3;

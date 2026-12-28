@@ -103,6 +103,15 @@ export class Sound {
 
   /** Each crash is a little higher or lower, so the same sound never repeats exactly. */
   hit(force: number) { const p = 0.88 + Math.random() * 0.24; this.note(110 * p, 0, 0.22, clamp(force / 12, 0.1, 0.7), 'sine', 38); this.note(230 * p, 0, 0.07, clamp(force / 20, 0.05, 0.3), 'square', 90); }
+  /** A tyre against a kerb stone. */
+  kerb(force: number) { this.note(82 + Math.random() * 14, 0, 0.12, clamp(force / 22, 0.08, 0.4), 'sine', 46); this.note(300, 0.01, 0.04, clamp(force / 60, 0.02, 0.12), 'square', 140); }
+  /** Rickshaws ring a bell; everything else has a horn. Quieter from far away. */
+  honk(kind: 'rickshaw' | 'cng' | 'bus', far: number) {
+    const loud = clamp(1 - far / 40, 0, 1);
+    if (!loud) return;
+    if (kind === 'rickshaw') for (const at of [0, 0.13, 0.26]) this.note(2350, at, 0.22, 0.09 * loud, 'sine');
+    else for (const at of [0, 0.2]) this.note(kind === 'bus' ? 233 : 415, at, 0.16, 0.13 * loud, 'sawtooth');
+  }
   smash() { for (let n = 0; n < 3; n++) this.note(380 + Math.random() * 500, n * 0.035, 0.07, 0.14, 'square', 200); }
   crateLost() { this.note(420, 0, 0.3, 0.3, 'triangle', 150); this.note(150, 0.22, 0.14, 0.4, 'sine', 60); }
   /** Rises with every perfect delivery in a row. */

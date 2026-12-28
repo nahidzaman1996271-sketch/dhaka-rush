@@ -1,3 +1,4 @@
+import { groundAt } from './city';
 import type { BoxGrid } from './grid';
 import { clamp, lerp, type Vec } from './math';
 
@@ -44,12 +45,18 @@ export interface Van extends Vec {
   sway: number;
   swaySpeed: number;
   crates: number;
+  /** Height of the ground under the front, left and right wheel, and of the body on its springs. */
+  wheels: [number, number, number];
+  lift: number;
+  liftSpeed: number;
+  /** How hard a wheel hit a kerb in this step. */
+  kerb: number;
   /** Size of the hardest hit in this step, in metres a second. */
   hit: number;
 }
 
 export const newVan = (at: Vec, heading: number): Van => ({
-  x: at.x, z: at.z, heading, vx: 0, vz: 0, steer: 0, forward: 0, sliding: 0, lean: 0, leanSpeed: 0, sway: 0, swaySpeed: 0, crates: CRATES, hit: 0,
+  x: at.x, z: at.z, heading, vx: 0, vz: 0, steer: 0, forward: 0, sliding: 0, lean: 0, leanSpeed: 0, sway: 0, swaySpeed: 0, crates: CRATES, wheels: [0, 0, 0], lift: 0, liftSpeed: 0, kerb: 0, hit: 0,
 });
 
 export const speedKmh = (van: Van) => Math.hypot(van.vx, van.vz) * 3.6;
@@ -76,6 +83,7 @@ export function stepVan(van: Van, c: Controls, solids: BoxGrid, dt: number): boo
   van.x += van.vx * dt;
   van.z += van.vz * dt;
   hitWalls(van, solids);
+  rideGround(van, dt);
 
   van.forward = van.vx * fx + van.vz * fz;
   van.sliding = van.vx * fz - van.vz * fx;
@@ -88,6 +96,28 @@ function pushForward(forward: number, c: Controls, sliding: boolean, dt: number)
   if (c.drive > 0) return forward < -0.3 ? slow(FEEL.brake) : forward + c.drive * FEEL.accelerate * Math.max(0, 1 - forward / FEEL.topSpeed) * dt;
   if (c.drive < 0) return forward > 0.3 ? slow(FEEL.brake) : Math.max(-FEEL.reverseSpeed, forward + c.drive * FEEL.accelerate * 0.6 * dt);
   return slow(FEEL.roll + Math.abs(forward) * 0.12);
+}
+
+/** Where the wheels touch the ground: ahead of the middle, and to the left. */
+const WHEELS = [[1.2, 0], [-0.95, 0.72], [-0.95, -0.72]] as const;
+
+/** Each wheel climbs a kerb by itself. That costs speed going up, and jolts the cargo both ways. */
+function rideGround(van: Van, dt: number) {
+  const fx = Math.sin(van.heading), fz = Math.cos(van.heading), speed = Math.hypot(van.vx, van.vz);
+  van.kerb = 0;
+  WHEELS.forEach(([ahead, side], n) => {
+    const ground = groundAt(van.x + fx * ahead + fz * side, van.z + fz * ahead - fx * side), step = ground - van.wheels[n];
+    // Counted once, at the moment the wheel meets the edge.
+    if (Math.abs(step) > 0.12) {
+      van.kerb = Math.max(van.kerb, speed);
+      if (step > 0) { van.vx *= 0.965; van.vz *= 0.965; }
+      van.swaySpeed += (side ? -Math.sign(side) * Math.sign(step) : van.sway < 0 ? -1 : 1) * Math.min(speed, 14) * 0.055;
+    }
+    van.wheels[n] += step * (1 - Math.exp(-dt * (6 + speed * 3.2)));
+  });
+  const mean = (van.wheels[0] + van.wheels[1] + van.wheels[2]) / 3;
+  van.liftSpeed += ((mean - van.lift) * 420 - van.liftSpeed * 13) * dt;
+  van.lift += van.liftSpeed * dt;
 }
 
 function hitWalls(van: Van, solids: BoxGrid) {

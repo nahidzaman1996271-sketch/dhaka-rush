@@ -1,6 +1,7 @@
 import { BLOCKS, CROSSINGS, crossing, ROAD } from './city';
 import { clamp, distance, wrapAngle, type Vec } from './math';
 import type { Run } from './run';
+import { KINDS } from './traffic';
 import type { Controls } from './van';
 
 const SIDE = BLOCKS + 1;
@@ -9,10 +10,19 @@ const SIDE = BLOCKS + 1;
 export class Robot {
   private stuck = 0;
   private backing = 0;
+  private passing = 0;
+  private waited = 0;
   private route: Vec[] = [];
   private goal: Vec | null = null;
 
   constructor(private caution = 1) {}
+
+  /** True if someone is close in front. */
+  private behind({ van, traffic, walkers }: Run) {
+    const fx = Math.sin(van.heading), fz = Math.cos(van.heading), reach = 3.2 + Math.max(0, van.forward) ** 2 / 14;
+    const near = (o: Vec, long: number, wide: number) => { const dx = o.x - van.x, dz = o.z - van.z, a = dx * fx + dz * fz; return a > 0 && a - long < reach && Math.abs(dx * fz - dz * fx) < wide + 0.95; };
+    return traffic.vehicles.some(v => near(v, KINDS[v.kind].long, KINDS[v.kind].wide)) || walkers.some(w => (w.job?.does === 'signal' || (w.ride && !w.ride.on)) && near(w, 0.4, 0.4));
+  }
 
   drive(run: Run): Controls {
     const { van, stop } = run;
@@ -23,9 +33,16 @@ export class Robot {
     while (this.route.length > 1 && distance(van, this.route[0]) < ROAD * 0.62) this.route.shift();
     const target = this.route[0];
     const away = distance(van, target);
-    const turn = wrapAngle(Math.atan2(target.x - van.x, target.z - van.z) - van.heading);
+    // Waits a moment behind others, then squeezes past, like everyone in Dhaka.
+    const someone = this.behind(run);
+    this.waited = someone && Math.abs(van.forward) < 1 ? this.waited + 1 : Math.max(0, this.waited - 0.5);
+    const blocked = someone && this.waited < 50;
+    // Overtakes slow traffic on the right.
+    this.passing = blocked && van.forward > 0.3 ? 80 : Math.max(0, this.passing - 1);
+    const aim = this.passing && away > 12 ? 2.8 : 0;
+    const turn = wrapAngle(Math.atan2(target.x - van.x - Math.cos(van.heading) * aim * Math.min(1, away / 14) * 2.2, target.z - van.z + Math.sin(van.heading) * aim * Math.min(1, away / 14) * 2.2) - van.heading);
 
-    this.stuck = Math.abs(van.forward) < 0.6 ? this.stuck + 1 : 0;
+    this.stuck = Math.abs(van.forward) < 0.6 ? this.stuck + (blocked ? 0.25 : 1) : 0;
     if (this.stuck > 45) { this.backing = 70; this.stuck = 0; }
     if (this.backing > 0) {
       this.backing--;
@@ -33,7 +50,8 @@ export class Robot {
     }
     const last = this.route.length === 1;
     const wanted = Math.min(last ? Math.max(1.8, away * 0.95) : 7 + away * 0.28, Math.abs(turn) > 0.5 ? 6 : 15) * this.caution;
-    return { drive: van.forward > wanted ? (van.forward > wanted + 1 ? -1 : 0) : 1, steer: clamp(turn * 2.4, -1, 1), brake: false, horn: false };
+    if (blocked && van.forward > 3) return { drive: -1, steer: clamp(turn * 2.4, -1, 1), brake: false, horn: true };
+    return { drive: blocked ? (van.forward < 2 ? 0.5 : 0) : van.forward > wanted ? (van.forward > wanted + 1 ? -1 : 0) : 1, steer: clamp(turn * 2.4, -1, 1), brake: false, horn: false };
   }
 }
 
@@ -49,5 +67,10 @@ function plan(from: Vec, stop: Vec, endA: number, endB: number): Vec[] {
     at += dx !== 0 ? Math.sign(dx) : Math.sign(end - at) * SIDE;
     route.push(at);
   }
-  return [...route.map(crossing), stop];
+  // Keep left on every road, and out of the middle of the crossings.
+  const points = route.map((n, k) => {
+    const c = crossing(n), last = k ? crossing(route[k - 1]) : from, long = Math.hypot(c.x - last.x, c.z - last.z) || 1, dx = (c.x - last.x) / long, dz = (c.z - last.z) / long;
+    return { x: c.x + dz * 3.2, z: c.z - dx * 3.2 };
+  });
+  return [...points, stop];
 }

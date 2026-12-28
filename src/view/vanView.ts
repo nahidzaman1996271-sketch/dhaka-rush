@@ -59,6 +59,7 @@ export class VanView {
   pop() { this.popped = 0; }
 
   constructor() {
+    this.root.rotation.order = 'YXZ';
     const green = flat(LOOK.vanBody, 0.3), wood = woodGrain(), art = new MeshStandardMaterial({ map: vanArt(), roughness: 0.3 });
     const { body } = this, bed = -0.72, joined = (kit: Kit, material: MeshStandardMaterial, to: Group = body) => { const m = new Mesh(kit.build(), material); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
 
@@ -211,10 +212,14 @@ export class VanView {
 
   update(van: Van, x: number, z: number, heading: number, time: number, dt: number) {
     const speed = Math.abs(van.forward);
-    this.root.position.set(x, 0, z);
-    this.root.rotation.y = heading;
+    // Three wheels on uneven ground decide how the van stands. The body follows a moment later on its springs.
+    const [front, l, r] = van.wheels, back = (l + r) / 2;
+    this.root.position.set(x, back + (front - back) * 0.442, z);
+    this.root.rotation.set(-Math.atan((front - back) / 2.15), heading, Math.atan((l - r) / 1.44));
+    const spring = Math.max(-0.07, Math.min(0.09, van.lift - (front + l + r) / 3));
     this.body.rotation.z = -van.lean * 1.15;
-    this.body.position.y = Math.sin(time * 31) * 0.008 * Math.min(1, speed / 4) + Math.sin(time * 17) * 0.006 * Math.min(1, speed / 8);
+    this.body.rotation.x = -van.liftSpeed * 0.035;
+    this.body.position.y = spring + Math.sin(time * 31) * 0.008 * Math.min(1, speed / 4) + Math.sin(time * 17) * 0.006 * Math.min(1, speed / 8);
     this.fork.rotation.y = van.steer * 1.25;
     this.root.updateMatrixWorld(true);
     const grip = (side: number) => this.fork.localToWorld(new Vector3(side * 0.32, 1.4, -0.22));

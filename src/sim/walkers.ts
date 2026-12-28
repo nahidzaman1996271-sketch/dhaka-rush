@@ -1,6 +1,7 @@
 import type { Cart } from './carts';
-import type { City } from './city';
+import { crossing, type City } from './city';
 import { clamp, seeded, type Vec } from './math';
+import type { Traffic, Vehicle } from './traffic';
 import type { Van } from './van';
 
 const COUNT = 170;
@@ -18,8 +19,10 @@ export interface Walker extends Vec {
   clock: number; y: number; vx: number; vy: number; vz: number;
   /** How far the body is tipped over: 0 standing, a quarter turn back when lying down. */
   tilt: number; spin: number;
-  /** Only for people at a food cart: what they do there and where they stand. */
-  job?: { does: 'serve' | 'eat'; cart: Cart; x: number; z: number; heading: number };
+  /** Only for people who work or eat in one place: food sellers, buyers and traffic police. */
+  job?: { does: 'serve' | 'eat' | 'signal'; cart?: Cart; x: number; z: number; heading: number };
+  /** Only for people on a vehicle: which seat they have. `x, z` is where they stand after a fall. */
+  ride?: { does: 'pedal' | 'sit'; vehicle: Vehicle; side: number; up: number; ahead: number; on: boolean; x: number; z: number };
 }
 
 export function makeWalkers(city: City, seed: number): Walker[] {
@@ -48,8 +51,23 @@ export function makeCrew(carts: readonly Cart[]): Walker[] {
   });
 }
 
+/** Pullers, drivers and passengers. */
+export function makeRiders(traffic: Traffic): Walker[] {
+  return traffic.vehicles.flatMap((vehicle, n) => {
+    const seat = (does: 'pedal' | 'sit', person: number, side: number, up: number, ahead: number): Walker => ({ ...STILL, look: (person + 0.5) / 104 + ((n * 5 + person) % 13) / 13, ride: { does, vehicle, side, up, ahead, on: true, x: 0, z: 0 } });
+    if (vehicle.kind === 'bus') return [seat('sit', 3, -0.62, 0.75, 3.05)];
+    if (vehicle.kind === 'cng') return [seat('sit', [2, 0, 3][n % 3], 0, 0.32, 0.22), seat('sit', [5, 1, 6, 4][n % 4], n % 2 ? 0.28 : -0.28, 0.32, -0.62)];
+    const guests = [[5], [1, 6], [4, 7], [0], [6, 5]][n % 5];
+    return [seat('pedal', n % 2 ? 2 : 3, 0, 0.08, 0.2), ...guests.map((p, k) => seat('sit', p, guests.length > 1 ? (k ? -0.24 : 0.24) : 0, 0.5, -0.62))];
+  });
+}
+
+/** One officer in the middle of every busy crossing. */
+export const makePolice = (traffic: Traffic): Walker[] => traffic.police.map((n, k) => { const { x, z } = crossing(n); return { ...STILL, x, z, look: (4 + 0.5) / 104 + (k % 13) / 13, job: { does: 'signal', x, z, heading: 0 } }; });
+
 /** Turns "how far round the block" into a place and a direction. */
 function place(w: Walker, city: City) {
+  if (w.ride) { w.x = w.ride.x + w.ox; w.z = w.ride.z + w.oz; return w.heading; }
   if (w.job) { w.x = w.job.x + w.ox; w.z = w.job.z + w.oz; return w.job.heading; }
   const b = city.blocks[w.block], side = b.maxX - b.minX - INSET * 2;
   const lap = ((w.along % (side * 4)) + side * 4) % (side * 4), edge = Math.floor(lap / side), at = lap - edge * side;
@@ -66,10 +84,11 @@ export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: Ci
   const fx = Math.sin(van.heading), fz = Math.cos(van.heading), speed = Math.hypot(van.vx, van.vz);
   const out: Reaction = { scared: 0, knocked: 0, angry: 0 };
   for (const w of walkers) {
+    if (w.ride && sitting(w)) continue;
     if (w.fall !== 'no') { if (recover(w, van, city, dt)) out.angry++; continue; }
     const dx = w.x - van.x, dz = w.z - van.z, far = dx * dx + dz * dz;
     // Nobody goes back to a cart that isn't there any more.
-    const stay = w.job && w.job.cart.state !== 'stand';
+    const stay = w.ride || (w.job?.cart && w.job.cart.state !== 'stand');
     let wantX = stay ? w.ox : 0, wantZ = stay ? w.oz : 0, danger = false;
     if (far < 400) {
       const front = dx * fx + dz * fz, ahead = front * (van.forward < -0.5 ? -1 : 1), side = dx * fz - dz * fx;
@@ -95,6 +114,26 @@ export function stepWalkers(walkers: Walker[], van: Van, horn: boolean, city: Ci
     w.heading = danger || (stay && far < 400) ? Math.atan2(van.x - w.x, van.z - w.z) : stay ? w.heading : go > 0 && go < 1 && w.job ? Math.atan2(gx, gz) : facing;
   }
   return out;
+}
+
+/** Moves someone along with their vehicle. Returns false if they fell off and it hasn't come back for them. */
+function sitting(w: Walker): boolean {
+  const r = w.ride!, v = r.vehicle;
+  if (!r.on) { if (v.state !== 'stand' || w.fall !== 'no') return false; r.on = true; w.ox = w.oz = 0; }
+  const sin = Math.sin(v.heading), cos = Math.cos(v.heading);
+  w.x = v.x + sin * r.ahead + cos * r.side; w.z = v.z + cos * r.ahead - sin * r.side;
+  w.heading = v.heading; w.scared = false;
+  return true;
+}
+
+/** Throws someone off their seat. */
+export function unseat(w: Walker, van: Van) {
+  const r = w.ride!, v = r.vehicle;
+  Object.assign(r, { on: false, x: w.x, z: w.z });
+  w.ox = w.oz = 0;
+  const speed = Math.hypot(v.vx, v.vz);
+  knock(w, { ...van, vx: v.vx * 1.1, vz: v.vz * 1.1 }, r.side || r.ahead, speed);
+  w.y = r.up + 0.3;
 }
 
 /** Sends someone flying, and shakes the cargo. */

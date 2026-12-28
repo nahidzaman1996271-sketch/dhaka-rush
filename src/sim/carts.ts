@@ -4,18 +4,21 @@ import { newProp, type Prop } from './props';
 import type { Van } from './van';
 import { blocked } from './walkers';
 
-/** A food cart. It stands until a van hits it; then it is only a loose thing with wheels. */
-export interface Cart extends Vec {
-  readonly stall: Stall;
+/** Something big that can be thrown: it stands, flies and comes to rest on its side. */
+export interface Loose extends Vec {
   state: 'stand' | 'fly' | 'down';
   y: number; vx: number; vy: number; vz: number;
   /** Direction it was thrown in, and how far it has rolled over that way. */
   way: number; tilt: number; spin: number;
+  /** How far it has turned on the spot, and how fast. */
+  turn: number; twist: number;
   /** Time until it can be hit again. */
   wait: number;
 }
+/** A food cart. It stands until a van hits it; then it is only a loose thing with wheels. */
+export interface Cart extends Loose { readonly stall: Stall }
 
-export const newCart = (stall: Stall): Cart => ({ stall, x: stall.x, z: stall.z, state: 'stand', y: 0, vx: 0, vy: 0, vz: 0, way: 0, tilt: 0, spin: 0, wait: 0 });
+export const newCart = (stall: Stall): Cart => ({ stall, x: stall.x, z: stall.z, state: 'stand', y: 0, vx: 0, vy: 0, vz: 0, way: 0, tilt: 0, spin: 0, turn: 0, twist: 0, wait: 0 });
 
 /** What was on the cart, and how many of each. */
 const LOAD: Record<Stall['kind'], [PropKind, number][]> = {
@@ -55,7 +58,8 @@ function toss(c: Cart, van: Van, speed: number) {
   c.vz = van.vz * (heavy ? 0.85 : 1) - fx * out;
   // Slow pushes tip it over. Fast ones lift it off the ground.
   c.vy = Math.max(0, speed - 2) * (heavy ? 0.3 : 0.42);
-  if (c.state === 'stand') c.way = Math.atan2(c.vx, c.vz);
+  if (c.state === 'stand') c.way = sideways(c.stall.heading, c.vx, c.vz);
+  c.twist = (side < 0 ? -1 : 1) * (0.6 + speed * 0.16);
   c.spin = 1.8 + speed * (heavy ? 0.32 : 0.55);
   c.state = 'fly';
   c.wait = 0.45;
@@ -64,10 +68,15 @@ function toss(c: Cart, van: Van, speed: number) {
   van.swaySpeed += (van.sway < 0 ? -1 : 1) * speed * (heavy ? 0.1 : 0.05);
 }
 
-function roll(c: Cart, city: City, dt: number) {
+/** Long things roll over their long side. `front` is the way the short side looks. */
+export const sideways = (front: number, vx: number, vz: number) => (Math.sin(front) * vx + Math.cos(front) * vz < 0 ? front + Math.PI : front);
+
+export function roll(c: Loose, city: City, dt: number) {
   if (blocked(city, c.x + c.vx * dt, c.z)) c.vx *= -0.35;
   if (blocked(city, c.x, c.z + c.vz * dt)) c.vz *= -0.35;
   c.x += c.vx * dt; c.z += c.vz * dt;
+  c.turn += c.twist * dt;
+  c.twist *= Math.exp(-dt * (c.y > 0 ? 0.3 : 3));
   if (c.state === 'fly') {
     c.vy -= 13 * dt;
     c.y += c.vy * dt;
@@ -83,7 +92,7 @@ function roll(c: Cart, city: City, dt: number) {
   } else drag(c, 4.5, dt);
 }
 
-function drag(c: Cart, by: number, dt: number) {
+function drag(c: Loose, by: number, dt: number) {
   const slow = Math.exp(-by * dt);
   c.vx *= slow; c.vz *= slow;
   if (Math.hypot(c.vx, c.vz) < 0.15) c.vx = c.vz = 0;

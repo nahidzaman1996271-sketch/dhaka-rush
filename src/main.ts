@@ -19,6 +19,7 @@ import { madeMoves } from './view/people/poses';
 import { Stage } from './view/stage';
 import { StallsView } from './view/stalls';
 import { VanView } from './view/vanView';
+import { VehiclesView } from './view/vehicles';
 
 const CITY = 11;
 const BEST = 'dhaka-rush-best';
@@ -41,6 +42,7 @@ class Game {
   private run!: Run;
   private robot: Robot | null = null;
   private peopleView!: Crowd;
+  private vehicles!: VehiclesView;
   private settings = loadSettings();
   private state: 'title' | 'play' | 'pause' | 'over' = 'title';
   /** A heavy crash stops the action for a moment. The camera and the menus keep going. */
@@ -59,7 +61,11 @@ class Game {
     this.begin();
     this.robot = new Robot(0.6);
     this.hud.screen('title');
-    for (const id of ['start', 'again', 'restart']) document.getElementById(id)!.onclick = () => this.play();
+    const press = (id: string, act: () => void) => { document.getElementById(id)!.onclick = act; };
+    press('start', () => this.play());
+    press('free', () => this.play(true));
+    for (const id of ['again', 'restart']) press(id, () => this.play(this.run.free));
+    press('menu', () => this.menu());
     const sky = document.getElementById('set-sky') as HTMLSelectElement;
     sky.onchange = () => { this.settings.sky = sky.value as Settings['sky']; saveSettings(this.settings); };
     document.getElementById('resume')!.onclick = () => this.pause(false);
@@ -72,14 +78,15 @@ class Game {
     requestAnimationFrame(now => this.frame(now));
   }
 
-  private begin() {
-    this.run = new Run(1 + Math.floor(Math.random() * 1e6), this.city);
+  private begin(free = false) {
+    this.run = new Run(1 + Math.floor(Math.random() * 1e6), this.city, free);
     this.robot = null;
-    if (this.propsView) for (const old of [this.propsView.root, this.peopleView.root]) this.stage.scene.remove(old);
-    if (this.propsView) { release(this.propsView.root); this.peopleView.dispose(); }
+    if (this.propsView) for (const old of [this.propsView.root, this.peopleView.root, this.vehicles.root]) this.stage.scene.remove(old);
+    if (this.propsView) { release(this.propsView.root); release(this.vehicles.root); this.peopleView.dispose(); }
     this.propsView = new PropsView(this.run.props);
     this.peopleView = new Crowd(this.run.walkers);
-    this.stage.scene.add(this.propsView.root, this.peopleView.root);
+    this.vehicles = new VehiclesView(this.run);
+    this.stage.scene.add(this.propsView.root, this.peopleView.root, this.vehicles.root);
     this.stopView.move(this.run.stop);
     this.chase = new ChaseCamera(this.stage.camera, this.run.van.heading);
     this.chase.calm = this.settings.calm;
@@ -115,18 +122,27 @@ class Game {
     this.hud.screen(this.state);
   }
 
-  private play() {
-    this.sound.start();
+  /** Back to the first screen, where the robot drives. */
+  private menu() {
+    this.sound.resume();
     this.begin();
+    this.robot = new Robot(0.6);
+    this.state = 'title';
+    this.hud.screen('title');
+  }
+
+  private play(free = false) {
+    this.sound.start();
+    this.begin(free);
     this.state = 'play';
     this.hud.screen('play');
-    this.hud.note('Take the crates to the yellow light');
+    this.hud.note(free ? 'Drive wherever you like' : 'Take the crates to the yellow light');
   }
 
   private press(code: string) {
     if (code === 'KeyM') { this.settings.sound = !this.settings.sound; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sound ? 'Sound on' : 'Sound off'); }
     if (code === 'KeyN' && this.state !== 'pause') { this.settings.sky = this.stage.night > 0.5 ? 'day' : 'night'; saveSettings(this.settings); this.applySettings(); this.hud.note(this.settings.sky === 'day' ? 'Day' : 'Night'); }
-    if (code === 'KeyR' && this.state === 'play') this.play();
+    if (code === 'KeyR' && this.state === 'play') this.play(this.run.free);
     if (code === 'Escape' || code === 'KeyP') this.pause(this.state === 'play');
     if (code === 'Enter' && document.activeElement === document.body && (this.state === 'title' || (this.state === 'over' && this.time - this.overAt > 0.8))) this.play();
   }
@@ -155,6 +171,10 @@ class Game {
     this.propsView.update(this.stage.camera);
     this.stalls.update(this.run, this.stage.camera);
     this.peopleView.update(this.run.walkers, this.stopView.customers, this.stage.camera, dt);
+    this.vehicles.update(this.run, this.stage.camera, n => {
+      const w = this.run.police[n];
+      return w.fall === 'no' || w.fall === 'angry' ? { x: w.x + Math.sin(w.heading) * 0.015, y: this.peopleView.headTop(w), z: w.z + Math.cos(w.heading) * 0.015, turn: w.heading } : null;
+    });
     if (Math.abs(van.sliding) > 1.6) for (const side of [-0.7, 0.7]) this.dust.puff(x - Math.sin(heading) + Math.cos(heading) * side, z - Math.cos(heading) - Math.sin(heading) * side, 0.24);
     if (Math.abs(van.forward) > 7 && Math.random() < dt * 22) this.dust.puff(x - Math.sin(heading) * 1.6 + (Math.random() - 0.5) * 1.4, z - Math.cos(heading) * 1.6, 0.2);
     this.dust.update(dt, this.stage.camera.quaternion);
@@ -178,6 +198,9 @@ class Game {
     if (!live) return;
     if (e.type === 'hit') this.sound.hit(e.force);
     if (e.type === 'smash') this.sound.smash();
+    if (e.type === 'kerb') { this.sound.kerb(e.force); this.chase.bump(Math.min(0.3, e.force * 0.022)); }
+    if (e.type === 'honk') this.sound.honk(e.kind, e.far);
+    if (e.type === 'tipped') { this.sound.smash(); this.sound.hit(e.force); }
     if (e.type === 'crateLost') { this.sound.crateLost(); this.hud.note(e.left ? 'A crate fell off!' : 'No crates left. Get to the next stop to load more'); }
     if (e.type === 'crateLost') this.hud.pop('crates');
     if (e.type === 'knock') {
@@ -199,7 +222,7 @@ class Game {
       this.vanView.pop();
       this.hud.pop('taka'); this.hud.pop('time');
       const words = e.streak > 1 ? `${e.streak} perfect in a row!` : e.streak ? 'Perfect!' : e.crates ? 'Delivered' : 'Nothing left to deliver';
-      this.hud.note(`${words}\n${e.taka ? `+৳${e.taka}   ` : ''}+${e.seconds} s`);
+      this.hud.note(`${words}\n${e.taka ? `+৳${e.taka}   ` : ''}${e.seconds ? `+${e.seconds} s` : ''}`);
     }
     if (e.type === 'over') this.finish();
   }

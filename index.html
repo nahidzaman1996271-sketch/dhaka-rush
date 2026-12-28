@@ -9,7 +9,7 @@
 <canvas id="view" aria-label="The game"></canvas>
 <p id="loading" role="status">Loading the city…</p>
 <div class="hud" aria-hidden="true">
-  <div class="left"><b id="time">50</b><span>seconds</span></div>
+  <div class="left"><b id="time">50</b><span id="time-word">seconds</span></div>
   <div class="guide"><svg id="arrow" viewBox="-20 -20 40 40" width="52" height="52"><path d="M0-15 12 10 0 4-12 10Z"/></svg><span id="away"></span></div>
   <div class="right"><b id="taka">৳0</b><span id="speed"></span><span id="streak"></span></div>
   <div class="load"><div id="crates"><i></i><i></i><i></i></div><span id="cargo"></span></div>
@@ -19,8 +19,9 @@
 <section class="card title">
   <h1 lang="bn">ঢাকা রাশ</h1>
   <p class="en">Dhaka Rush</p>
-  <p>Deliver the crates before time runs out. Swing the van from side to side and they fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking.</p>
-  <button id="start">Start driving</button>
+  <p>Deliver the crates before time runs out. Swing the van from side to side and they fall off. Keep all three on for a growing bonus. Use the horn: not everyone is looking. Keep left, like the rest of the traffic.</p>
+  <div class="row"><button id="start">Start deliveries</button><button id="free" class="quiet">Free drive</button></div>
+  <p class="small">Free drive has no timer. Go wherever you like, and deliver only if you want to.</p>
   <dl><div><dt>W A S D</dt><dd>or arrows, to drive</dd></div><div><dt>Space</dt><dd>hand brake, to slide</dd></div><div><dt>H</dt><dd>horn, so people jump aside</dd></div><div><dt>N</dt><dd>day or night</dd></div><div><dt>R</dt><dd>start again</dd></div><div><dt>Esc</dt><dd>pause and settings</dd></div></dl>
 </section>
 <section class="card pause">
@@ -30,7 +31,7 @@
   <label><input type="checkbox" id="set-music"> Music</label>
   <label><input type="checkbox" id="set-calm"> Less shaking and blur</label>
   <label>Sky <select id="set-sky"><option value="changing">Day and night in turn</option><option value="day">Always day</option><option value="night">Always night</option></select></label>
-  <button id="restart" class="quiet">Start again</button>
+  <div class="row"><button id="restart" class="quiet">Start again</button><button id="menu" class="quiet">Main menu</button></div>
 </section>
 <section class="card over">
   <p class="en">Time's up. You earned</p>

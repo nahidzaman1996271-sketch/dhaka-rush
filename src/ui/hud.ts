@@ -48,11 +48,12 @@ export class Hud {
 
   update(run: Run, dt: number) {
     const { van, stop } = run;
-    this.text('time', Math.ceil(run.timeLeft).toString());
+    this.text('time', run.free ? (run.travelled / 1000).toFixed(1) : Math.ceil(run.timeLeft).toString());
+    this.text('time-word', run.free ? 'km driven' : 'seconds');
     this.text('taka', `৳${run.taka}`);
     this.text('streak', run.streak > 1 ? `${run.streak} perfect in a row` : '');
     this.text('speed', `${Math.round(speedKmh(van))} km/h`);
-    $('time').classList.toggle('low', run.timeLeft < 10);
+    $('time').classList.toggle('low', !run.free && run.timeLeft < 10);
     [...$('crates').children].forEach((el, n) => el.classList.toggle('gone', n >= van.crates));
     this.text('cargo', `${van.crates} of ${CRATES} crates`);
     const away = distance(van, stop);
@@ -64,7 +65,7 @@ export class Hud {
   }
 
   /** The van stays in the middle and always points up. The city turns round it. */
-  private drawMap({ van, stop }: Run) {
+  private drawMap({ van, stop, traffic }: Run) {
     const c = this.map, half = MAP / 2, k = MAP / VIEW, { heading } = van;
     c.fillStyle = '#6d655b'; c.fillRect(0, 0, MAP, MAP);
     c.save();
@@ -73,6 +74,14 @@ export class Hud {
     c.restore();
     /** Where something is on the turned map, seen from the van. */
     const at = (dx: number, dz: number): [number, number] => [(-dx * Math.cos(heading) + dz * Math.sin(heading)) * k, (-dx * Math.sin(heading) - dz * Math.cos(heading)) * k];
+    // Other vehicles, small and quiet.
+    c.fillStyle = '#55504a';
+    for (const v of traffic.vehicles) {
+      const dx = v.x - van.x, dz = v.z - van.z;
+      if (Math.abs(dx) + Math.abs(dz) > VIEW) continue;
+      const [vx, vy] = at(dx, dz), big = v.kind === 'bus' ? 3.4 : 2;
+      c.beginPath(); c.arc(half + vx, half + AHEAD + vy, big, 0, 7); c.fill();
+    }
     const rim = half - 13;
     let [sx, sy] = at(stop.x - van.x, stop.z - van.z);
     sy += AHEAD;

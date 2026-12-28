@@ -238,3 +238,13 @@ export const vanPlate = () => sharp(256, 77, (c, w, h) => {
   c.fillStyle = '#241f1c'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 36px "Nirmala UI", "Noto Sans Bengali", sans-serif';
   c.fillText('ঢাকা রাশ ১১', w / 2, h / 2 + 3);
 }, false);
+
+/** Lettering on the buses. An invented company. */
+export const busSide = () => sharp(1024, 77, (c, w, h) => {
+  c.fillStyle = '#8a2a24'; c.fillRect(0, 0, w, h);
+  c.fillStyle = LOOK.vanYellow; c.fillRect(0, 0, w, 6); c.fillRect(0, h - 6, w, 6);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 46px "Nirmala UI", "Noto Sans Bengali", sans-serif';
+  c.fillText('রাশ পরিবহন', w * 0.5, h / 2 + 3);
+  c.fillStyle = '#fff4dc'; c.font = '600 30px "Nirmala UI", "Noto Sans Bengali", sans-serif';
+  c.fillText('সিটিং সার্ভিস', w * 0.18, h / 2 + 3); c.fillText('একটু চাপেন ভাই', w * 0.82, h / 2 + 3);
+}, false);

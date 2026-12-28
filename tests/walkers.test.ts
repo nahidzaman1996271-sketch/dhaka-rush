@@ -7,6 +7,7 @@ const LAZY = 0.44, AWAKE = 0.03;
 function meet(look: number, horn: boolean, seconds = 1.6) {
   const run = new Run(1, makeCity(11)), { van } = run, w = run.walkers.find(p => run.city.blocks[p.block].kind === 'park')!;
   run.walkers.splice(0, Infinity, w);
+  run.traffic.vehicles.length = 0;
   w.look = look; w.along = 12; w.pace = 1; w.ox = w.oz = 0;
   run.step({ drive: 0, steer: 0, brake: false, horn: false });
   const [ux, uz] = [Math.sin(w.heading), Math.cos(w.heading)];

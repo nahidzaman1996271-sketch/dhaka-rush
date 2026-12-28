@@ -179,7 +179,7 @@ export class StallsView {
       const holder = new Group();
       this.held.push(holder);
       if (w.job!.does === 'serve') continue;
-      const mesh = new Mesh(shapes[w.job!.cart.stall.kind], fresh);
+      const mesh = new Mesh(shapes[w.job!.cart!.stall.kind], fresh);
       mesh.position.copy(handOf(modelFor(w.look)));
       mesh.position.y += 0.15;
       holder.position.set(w.x, 0, w.z);
@@ -198,12 +198,12 @@ export class StallsView {
       if (stands) { group.position.set(c.x, 0, c.z); group.rotation.set(0, turn, 0); return; }
       // Roll round the middle, in the direction it was thrown, and rest on whichever side is down.
       const [wide, deep, high] = half, local = c.way - turn, down = Math.abs(Math.sin(c.tilt)), side = Math.abs(Math.sin(local)) * wide + Math.abs(Math.cos(local)) * deep;
-      axis.set(Math.cos(c.way), 0, -Math.sin(c.way));
-      group.quaternion.setFromAxisAngle(axis, c.tilt).multiply(spun.setFromAxisAngle(UP, turn));
+      axis.set(Math.cos(c.way + c.turn), 0, -Math.sin(c.way + c.turn));
+      group.quaternion.setFromAxisAngle(axis, c.tilt).multiply(spun.setFromAxisAngle(UP, turn + c.turn));
       middle.set(0, high, 0).applyQuaternion(group.quaternion);
       group.position.set(c.x - middle.x, groundAt(c.x, c.z) + c.y + high * Math.abs(Math.cos(c.tilt)) + side * down - middle.y, c.z - middle.z);
     });
-    run.crew.forEach((w, n) => { this.held[n].visible = w.job!.cart.state === 'stand' && w.fall === 'no' && !w.scared && Math.hypot(w.ox, w.oz) < 0.05 && near(w); });
+    run.crew.forEach((w, n) => { this.held[n].visible = w.job!.cart!.state === 'stand' && w.fall === 'no' && !w.scared && Math.hypot(w.ox, w.oz) < 0.05 && near(w); });
   }
 }
 const axis = new Vector3(), middle = new Vector3(), UP = new Vector3(0, 1, 0), spun = new Quaternion();
